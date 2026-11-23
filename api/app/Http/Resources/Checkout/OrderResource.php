@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Ticket;
+use App\Tickets\TicketSigner;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -67,6 +68,8 @@ class OrderResource extends JsonResource
                     'id' => $ticket->id,
                     'ticket_type' => $ticket->ticketType->name,
                     'status' => $ticket->status,
+                    // Shown as a QR code. Only the order's token holder sees it.
+                    'qr_payload' => $ticket->status === 'void' ? null : app(TicketSigner::class)->payloadFor($ticket),
                 ])->all()
                 : [],
             'access_token' => $this->when($this->withToken, fn () => $this->access_token),

@@ -16,3 +16,7 @@ The API issues Sanctum personal access tokens with an expiry (7 days by default)
 - XSS in the web app cannot read organiser tokens.
 - Scanner device tokens are readable by the PWA, so they are narrow (one event, scan-only), revocable and stored hashed on the server.
 - Logout revokes the token server-side; expired tokens are rejected.
+
+## Update (M4)
+
+Scanner device tokens also stay out of browser JavaScript: the web app holds them in a `SameSite=Strict`, httpOnly cookie scoped to the event's scanner pages and proxies scans through a same-origin route. See ADR 0004.

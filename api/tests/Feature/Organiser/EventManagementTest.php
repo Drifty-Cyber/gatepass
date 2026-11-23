@@ -34,7 +34,7 @@ function addStaff(Event $event, EventRole $role): User
 describe('creating events', function () {
     it('creates a draft owned by the caller with a random slug', function () {
         $user = User::factory()->create();
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
 
         $response = $this->postJson('/api/v1/organiser/events', eventPayload())->assertCreated();
 
@@ -49,7 +49,7 @@ describe('creating events', function () {
     it('ignores attempts to set protected fields', function () {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
 
         $this->postJson('/api/v1/organiser/events', eventPayload([
             'organiser_id' => $other->id,
@@ -66,7 +66,7 @@ describe('creating events', function () {
     });
 
     it('validates dates and timezone', function () {
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
 
         $this->postJson('/api/v1/organiser/events', eventPayload([
             'starts_at' => now()->subDay()->toIso8601String(),
@@ -91,7 +91,7 @@ describe('access control', function () {
         $staffed->staff()->save(new EventStaff(['user_id' => $user->id, 'role' => EventRole::Scanner]));
         Event::factory()->create(); // someone else's
 
-        Sanctum::actingAs($user);
+        Sanctum::actingAs($user, ['*']);
         $response = $this->getJson('/api/v1/organiser/events')->assertOk();
 
         $roles = collect($response->json('data'))->pluck('my_role', 'id');
@@ -100,7 +100,7 @@ describe('access control', function () {
 
     it('returns 404, not 403, for events the user has no role on', function () {
         $event = Event::factory()->create();
-        Sanctum::actingAs(User::factory()->create());
+        Sanctum::actingAs(User::factory()->create(), ['*']);
 
         $this->getJson("/api/v1/organiser/events/{$event->id}")->assertNotFound();
         $this->patchJson("/api/v1/organiser/events/{$event->id}", ['title' => 'Hijacked'])->assertNotFound();
@@ -113,7 +113,7 @@ describe('access control', function () {
 
     it('lets scanners view an event but not change it', function () {
         $event = Event::factory()->create();
-        Sanctum::actingAs(addStaff($event, EventRole::Scanner));
+        Sanctum::actingAs(addStaff($event, EventRole::Scanner), ['*']);
 
         $this->getJson("/api/v1/organiser/events/{$event->id}")->assertOk()->assertJsonPath('data.my_role', 'scanner');
         $this->patchJson("/api/v1/organiser/events/{$event->id}", ['title' => 'Changed'])->assertForbidden();
@@ -124,7 +124,7 @@ describe('access control', function () {
     it('lets managers edit but not cancel, delete or remove staff', function () {
         $event = Event::factory()->create();
         $scanner = addStaff($event, EventRole::Scanner);
-        Sanctum::actingAs(addStaff($event, EventRole::Manager));
+        Sanctum::actingAs(addStaff($event, EventRole::Manager), ['*']);
 
         $this->patchJson("/api/v1/organiser/events/{$event->id}", ['title' => 'New title'])->assertOk();
         $this->getJson("/api/v1/organiser/events/{$event->id}/staff")->assertOk()->assertJsonCount(2, 'data');
@@ -136,7 +136,7 @@ describe('access control', function () {
     it('lets the owner remove staff', function () {
         $event = Event::factory()->create();
         $scanner = addStaff($event, EventRole::Scanner);
-        Sanctum::actingAs($event->organiser);
+        Sanctum::actingAs($event->organiser, ['*']);
 
         $this->deleteJson("/api/v1/organiser/events/{$event->id}/staff/{$scanner->id}")->assertNoContent();
         expect($event->roleFor($scanner))->toBeNull();
@@ -146,7 +146,7 @@ describe('access control', function () {
 describe('event lifecycle', function () {
     it('needs a ticket type before publishing', function () {
         $event = Event::factory()->create();
-        Sanctum::actingAs($event->organiser);
+        Sanctum::actingAs($event->organiser, ['*']);
 
         $this->postJson("/api/v1/organiser/events/{$event->id}/publish")
             ->assertUnprocessable()->assertJsonValidationErrors(['ticket_types']);
@@ -161,7 +161,7 @@ describe('event lifecycle', function () {
 
     it('keeps the end date after the start date on partial updates', function () {
         $event = Event::factory()->create();
-        Sanctum::actingAs($event->organiser);
+        Sanctum::actingAs($event->organiser, ['*']);
 
         $this->patchJson("/api/v1/organiser/events/{$event->id}", [
             'ends_at' => $event->starts_at->subHour()->toIso8601String(),
@@ -170,7 +170,7 @@ describe('event lifecycle', function () {
 
     it('freezes cancelled events', function () {
         $event = Event::factory()->published()->create();
-        Sanctum::actingAs($event->organiser);
+        Sanctum::actingAs($event->organiser, ['*']);
 
         $this->postJson("/api/v1/organiser/events/{$event->id}/cancel")->assertOk()->assertJsonPath('data.status', 'cancelled');
         $this->patchJson("/api/v1/organiser/events/{$event->id}", ['title' => 'Back on'])->assertForbidden();
@@ -182,7 +182,7 @@ describe('event lifecycle', function () {
         $published = Event::factory()->published()->for($draft->organiser, 'organiser')->create();
         $withSales = Event::factory()->for($draft->organiser, 'organiser')->create();
         TicketType::factory()->for($withSales)->create(['sold' => 1]);
-        Sanctum::actingAs($draft->organiser);
+        Sanctum::actingAs($draft->organiser, ['*']);
 
         $this->deleteJson("/api/v1/organiser/events/{$published->id}")->assertForbidden();
         $this->deleteJson("/api/v1/organiser/events/{$withSales->id}")->assertForbidden();
@@ -195,7 +195,7 @@ describe('event lifecycle', function () {
 describe('ticket types', function () {
     it('creates a ticket type', function () {
         $event = Event::factory()->create();
-        Sanctum::actingAs($event->organiser);
+        Sanctum::actingAs($event->organiser, ['*']);
 
         $this->postJson("/api/v1/organiser/events/{$event->id}/ticket-types", [
             'name' => 'Early Bird', 'price_kobo' => 500000, 'capacity' => 50, 'per_order_limit' => 4,
@@ -206,7 +206,7 @@ describe('ticket types', function () {
 
     it('does not let callers set sold or reserved counts', function () {
         $event = Event::factory()->create();
-        Sanctum::actingAs($event->organiser);
+        Sanctum::actingAs($event->organiser, ['*']);
 
         $this->postJson("/api/v1/organiser/events/{$event->id}/ticket-types", [
             'name' => 'Regular', 'price_kobo' => 0, 'capacity' => 10, 'sold' => 10, 'reserved' => 5,
@@ -218,7 +218,7 @@ describe('ticket types', function () {
 
     it('will not lower capacity below tickets already sold or reserved', function () {
         $type = TicketType::factory()->create(['capacity' => 100, 'sold' => 30, 'reserved' => 10]);
-        Sanctum::actingAs($type->event->organiser);
+        Sanctum::actingAs($type->event->organiser, ['*']);
 
         $this->patchJson("/api/v1/organiser/events/{$type->event_id}/ticket-types/{$type->id}", ['capacity' => 39])
             ->assertUnprocessable()->assertJsonValidationErrors(['capacity']);
@@ -236,7 +236,7 @@ describe('ticket types', function () {
 
     it('rejects a sales window that ends after the event', function () {
         $event = Event::factory()->create();
-        Sanctum::actingAs($event->organiser);
+        Sanctum::actingAs($event->organiser, ['*']);
 
         $this->postJson("/api/v1/organiser/events/{$event->id}/ticket-types", [
             'name' => 'Late', 'price_kobo' => 0, 'capacity' => 10,
@@ -247,7 +247,7 @@ describe('ticket types', function () {
     it('scopes ticket types to their event', function () {
         $mine = Event::factory()->create();
         $foreignType = TicketType::factory()->create(); // belongs to another organiser's event
-        Sanctum::actingAs($mine->organiser);
+        Sanctum::actingAs($mine->organiser, ['*']);
 
         $this->patchJson("/api/v1/organiser/events/{$mine->id}/ticket-types/{$foreignType->id}", ['capacity' => 1])
             ->assertNotFound();
@@ -259,7 +259,7 @@ describe('ticket types', function () {
 
     it('will not delete a ticket type with sales', function () {
         $type = TicketType::factory()->create(['reserved' => 1]);
-        Sanctum::actingAs($type->event->organiser);
+        Sanctum::actingAs($type->event->organiser, ['*']);
 
         $this->deleteJson("/api/v1/organiser/events/{$type->event_id}/ticket-types/{$type->id}")
             ->assertUnprocessable();

@@ -9,16 +9,19 @@
  *   php worker.php reserve <event_id> <ticket_type_id> <quantity> <start_at> <n>
  *   php worker.php release <order_id> <status> <start_at>
  *   php worker.php confirm <payment_id> <start_at>
+ *   php worker.php scan <device_id> <payload> <start_at>
  */
 
 use App\Actions\Checkout\ReleaseReservation;
 use App\Actions\Checkout\ReserveTickets;
 use App\Actions\Payments\ConfirmPayment;
+use App\Actions\Scanning\ScanTicket;
 use App\Enums\OrderStatus;
 use App\Exceptions\CheckoutException;
 use App\Models\Event;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\ScannerDevice;
 use App\Payments\Paystack\VerifiedTransaction;
 use Illuminate\Contracts\Console\Kernel;
 
@@ -73,6 +76,18 @@ if ($mode === 'confirm') {
     $waitUntil((float) $startAt);
 
     echo $confirm($payment, $tx)->value."\n";
+    exit(0);
+}
+
+if ($mode === 'scan') {
+    [, , $deviceId, $payload, $startAt] = $argv;
+    $device = ScannerDevice::findOrFail((int) $deviceId);
+    $event = Event::findOrFail($device->event_id);
+    $scan = $app->make(ScanTicket::class);
+
+    $waitUntil((float) $startAt);
+
+    echo $scan($device, $event, $payload)['result']."\n";
     exit(0);
 }
 

@@ -5,8 +5,10 @@ use App\Http\Controllers\Api\V1\Checkout\OrderController;
 use App\Http\Controllers\Api\V1\Checkout\PaymentController;
 use App\Http\Controllers\Api\V1\Organiser\EventController as OrganiserEventController;
 use App\Http\Controllers\Api\V1\Organiser\EventStaffController;
+use App\Http\Controllers\Api\V1\Organiser\StaffInvitationController;
 use App\Http\Controllers\Api\V1\Organiser\TicketTypeController;
 use App\Http\Controllers\Api\V1\Public\EventController as PublicEventController;
+use App\Http\Controllers\Api\V1\Scanner\ScannerController;
 use App\Http\Controllers\Api\V1\Webhooks\PaystackWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -41,7 +43,21 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::get('me', [AuthController::class, 'me'])->name('me');
 
-        Route::prefix('organiser')->name('organiser.')->group(function () {
+        // Scanner device tokens cannot reach anything below this line.
+        Route::middleware('abilities:*')->group(function () {
+            Route::post('invitations/accept', [StaffInvitationController::class, 'accept'])
+                ->middleware('throttle:invite-accept')->name('invitations.accept');
+            Route::post('scanner/events/{event}/devices', [ScannerController::class, 'registerDevice'])
+                ->middleware('throttle:device-register')->name('scanner.devices.store');
+        });
+
+        Route::middleware(['scanner.device', 'throttle:scans'])->prefix('scanner')->name('scanner.')->group(function () {
+            Route::get('me', [ScannerController::class, 'me'])->name('me');
+            Route::post('scan', [ScannerController::class, 'scan'])->name('scan');
+            Route::post('sign-out', [ScannerController::class, 'signOut'])->name('sign-out');
+        });
+
+        Route::middleware('abilities:*')->prefix('organiser')->name('organiser.')->group(function () {
             Route::apiResource('events', OrganiserEventController::class);
             Route::post('events/{event}/publish', [OrganiserEventController::class, 'publish'])->name('events.publish');
             Route::post('events/{event}/cancel', [OrganiserEventController::class, 'cancel'])->name('events.cancel');
@@ -54,6 +70,12 @@ Route::prefix('v1')->name('v1.')->group(function () {
 
             Route::get('events/{event}/staff', [EventStaffController::class, 'index'])->name('events.staff.index');
             Route::delete('events/{event}/staff/{user}', [EventStaffController::class, 'destroy'])->name('events.staff.destroy');
+
+            Route::get('events/{event}/invitations', [StaffInvitationController::class, 'index'])->name('events.invitations.index');
+            Route::post('events/{event}/invitations', [StaffInvitationController::class, 'store'])
+                ->middleware('throttle:invites')->name('events.invitations.store');
+            Route::delete('events/{event}/invitations/{invitation}', [StaffInvitationController::class, 'destroy'])
+                ->scopeBindings()->name('events.invitations.destroy');
         });
     });
 });

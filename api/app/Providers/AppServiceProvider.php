@@ -70,6 +70,19 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('webhooks', fn (Request $request) => Limit::perMinute(600)
             ->by('webhooks:'.$request->ip()));
 
+        RateLimiter::for('invites', fn (Request $request) => Limit::perHour(30)
+            ->by('invites:'.$request->user()?->id));
+
+        RateLimiter::for('invite-accept', fn (Request $request) => Limit::perMinute(10)
+            ->by('invite-accept:'.$request->user()?->id));
+
+        RateLimiter::for('device-register', fn (Request $request) => Limit::perHour(20)
+            ->by('device-register:'.$request->user()?->id));
+
+        // A busy gate scans a ticket every second or two per phone.
+        RateLimiter::for('scans', fn (Request $request) => Limit::perMinute(240)
+            ->by('scans:'.$request->user()?->currentAccessToken()?->getKey()));
+
         RateLimiter::for('register', fn (Request $request) => Limit::perHour(10)
             ->by('register:ip:'.$request->ip()));
     }

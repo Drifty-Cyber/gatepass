@@ -53,7 +53,7 @@ export type Order = {
   event: { slug: string; title: string; venue_name: string; starts_at: string; timezone: string };
   items: { ticket_type_id: number; name: string; quantity: number; unit_price_kobo: number }[];
   payment_status: "initializing" | "initialized" | "success" | "failed" | "abandoned" | null;
-  tickets: { id: string; ticket_type: string; status: "valid" | "used" | "void" }[];
+  tickets: { id: string; ticket_type: string; status: "valid" | "used" | "void"; qr_payload: string | null }[];
   access_token?: string;
 };
 
@@ -242,4 +242,112 @@ export async function cancelOrder(id: string, token: string): Promise<{ ok: bool
   });
 
   return response.ok ? { ok: true } : { ok: false, error: await toApiError(response) };
+}
+
+// ---------------------------------------------------------------------------
+// Staff (session) and scanner (device) calls. Tokens live in httpOnly cookies
+// and are only ever handled on this server.
+// ---------------------------------------------------------------------------
+
+export type StaffEvent = {
+  id: number;
+  title: string;
+  venue_name: string;
+  starts_at: string;
+  ends_at: string;
+  timezone: string;
+  status: "draft" | "published" | "cancelled";
+  my_role: "owner" | "manager" | "scanner" | null;
+};
+
+export type ScanResult = {
+  result: "admitted" | "already_used" | "invalid" | "wrong_event" | "void" | "event_cancelled";
+  message: string;
+  ticket: { type: string; holder: string } | null;
+  used_at: string | null;
+  used_by: string | null;
+};
+
+async function authedFetch(path: string, token: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(`${apiBaseUrl()}${path}`, {
+    ...init,
+    headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...init.headers },
+    cache: "no-store",
+  });
+}
+
+export async function login(
+  email: string,
+  password: string,
+  clientIp: string | null,
+): Promise<{ ok: true; token: string; expiresAt: string; name: string } | { ok: false; error: ApiError }> {
+  const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
+  if (clientIp) headers["X-Forwarded-For"] = clientIp;
+
+  const response = await fetch(`${apiBaseUrl()}/auth/login`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ email, password, device_name: "gatepass-web" }),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    return { ok: false, error: await toApiError(response) };
+  }
+
+  const body = (await response.json()) as { token: string; expires_at: string; user: { name: string } };
+  return { ok: true, token: body.token, expiresAt: body.expires_at, name: body.user.name };
+}
+
+export async function logout(token: string): Promise<void> {
+  await authedFetch("/auth/logout", token, { method: "POST" }).catch(() => undefined);
+}
+
+/** Returns null when the session token is no longer valid. */
+export async function getMyEvents(token: string): Promise<StaffEvent[] | null> {
+  const response = await authedFetch("/organiser/events", token);
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error(`Events API returned ${response.status}`);
+  return ((await response.json()) as { data: StaffEvent[] }).data;
+}
+
+export async function registerScannerDevice(
+  token: string,
+  eventId: number,
+  name: string,
+): Promise<{ ok: true; deviceToken: string; expiresAt: string } | { ok: false; error: ApiError }> {
+  const response = await authedFetch(`/scanner/events/${eventId}/devices`, token, {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  if (!response.ok) return { ok: false, error: await toApiError(response) };
+  const body = (await response.json()) as { token: string; expires_at: string };
+  return { ok: true, deviceToken: body.token, expiresAt: body.expires_at };
+}
+
+export async function scanTicket(deviceToken: string, payload: string): Promise<{ status: number; body: unknown }> {
+  const response = await authedFetch("/scanner/scan", deviceToken, { method: "POST", body: JSON.stringify({ payload }) });
+  return { status: response.status, body: await response.json().catch(() => ({})) };
+}
+
+export async function scannerStatus(deviceToken: string): Promise<{ status: number; body: unknown }> {
+  const response = await authedFetch("/scanner/me", deviceToken);
+  return { status: response.status, body: await response.json().catch(() => ({})) };
+}
+
+export async function acceptInvitation(
+  token: string,
+  invitationToken: string,
+): Promise<{ ok: true; eventTitle: string; role: string } | { ok: false; error: ApiError }> {
+  const response = await authedFetch("/invitations/accept", token, {
+    method: "POST",
+    body: JSON.stringify({ token: invitationToken }),
+  });
+  if (!response.ok) return { ok: false, error: await toApiError(response) };
+  const body = (await response.json()) as { data: { event: { title: string }; role: string } };
+  return { ok: true, eventTitle: body.data.event.title, role: body.data.role };
+}
+
+export async function scannerSignOut(deviceToken: string): Promise<void> {
+  await authedFetch("/scanner/sign-out", deviceToken, { method: "POST" }).catch(() => undefined);
 }

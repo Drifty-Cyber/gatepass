@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { TicketQr } from "@/components/ticket-qr";
 import { getOrder, type Order } from "@/lib/api";
 import { formatEventDate, formatPrice } from "@/lib/format";
 import { readOrderToken } from "@/lib/order-cookie";
@@ -83,15 +84,20 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
             </h2>
             <ul className="grid gap-3 sm:grid-cols-2">
               {order.tickets.map((ticket, index) => (
-                <li key={ticket.id} className="flex flex-col gap-1 rounded-xl border border-neutral-200 px-4 py-4 dark:border-neutral-800">
+                <li key={ticket.id} className="flex flex-col items-center gap-2 rounded-xl border border-neutral-200 px-4 py-4 text-center dark:border-neutral-800">
+                  {ticket.qr_payload && ticket.status === "valid" && (
+                    <TicketQr payload={ticket.qr_payload} label={`QR code for ticket ${index + 1}, ${ticket.ticket_type}`} />
+                  )}
                   <span className="text-sm text-neutral-500">Ticket {index + 1}</span>
                   <span className="font-medium">{ticket.ticket_type}</span>
+                  {ticket.status === "used" && <span className="text-sm font-medium text-neutral-500">Used</span>}
                   <span className="font-mono text-xs text-neutral-500">{ticket.id.slice(-8)}</span>
                 </li>
               ))}
             </ul>
             <p className="text-sm text-neutral-500">
-              We have emailed these to {order.buyer_email}. Scannable QR codes are added in the next milestone.
+              Show these at the gate. Each code admits one person once, so do not share screenshots. The link in the email
+              sent to {order.buyer_email} brings you back here.
             </p>
           </section>
         )}

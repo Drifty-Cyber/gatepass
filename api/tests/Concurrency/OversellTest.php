@@ -1,13 +1,17 @@
 <?php
 
 use App\Actions\Checkout\ReserveTickets;
+use App\Actions\Payments\ConfirmPayment;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Event;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Scan;
+use App\Models\ScannerDevice;
 use App\Models\Ticket;
 use App\Models\TicketType;
+use App\Tickets\TicketSigner;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\Process;
 
@@ -106,4 +110,29 @@ it('issues tickets once when webhook, return and reconciliation confirm together
         ->and($type->fresh()->sold)->toBe(3)
         ->and($type->fresh()->reserved)->toBe(0)
         ->and($order->fresh()->status)->toBe(OrderStatus::Paid);
+})->group('concurrency');
+
+it('admits a ticket once when many gates scan it at the same instant', function () {
+    $event = Event::factory()->published()->create();
+    $type = TicketType::factory()->for($event)->create(['price_kobo' => 0]);
+    $order = app(ReserveTickets::class)($event, 'Racer', 'racer@example.com', [$type->id => 1], 'scan-race-key-0000000001')->order;
+    app(ConfirmPayment::class)->confirmFree($order);
+    $ticket = Ticket::where('order_id', $order->id)->sole();
+    $payload = app(TicketSigner::class)->payloadFor($ticket);
+
+    $devices = collect(range(1, 4))->map(function ($n) use ($event) {
+        $device = new ScannerDevice;
+        $device->event_id = $event->id;
+        $device->user_id = $event->organiser_id;
+        $device->name = "Gate {$n}";
+        $device->save();
+
+        return $device->id;
+    });
+
+    $outcomes = runWorkers(16, fn ($n, $startAt) => ['scan', $devices[$n % 4], $payload, sprintf('%.6f', $startAt)]);
+
+    expect($outcomes['admitted'] ?? 0)->toBe(1)
+        ->and($outcomes['already_used'] ?? 0)->toBe(15)
+        ->and(Scan::where('ticket_id', $ticket->id)->where('result', 'admitted')->count())->toBe(1);
 })->group('concurrency');

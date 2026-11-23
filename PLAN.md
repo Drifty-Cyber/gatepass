@@ -92,7 +92,7 @@ Before doors open, each device downloads the event's ticket manifest into Indexe
 - [x] M1: events, ticket types, roles and policies, public event page
 - [x] M2: reservations and checkout, multi-process concurrency tests (k6 run against a multi-worker server moves to M7 with Docker)
 - [x] M3: Paystack checkout, webhooks, verify call, reconciliation, refunds, ticket issuance and email
-- [ ] M4: signed QR codes, online scanning
+- [x] M4: signed QR codes, staff invitations, scanner devices, online scanning
 - [ ] M5: offline scanner PWA, sync, conflict reporting
 - [ ] M6: organiser dashboard with live Reverb counter, security hardening
 - [ ] M7: AWS deploy, README with architecture diagram, ADRs, load-test results, demo video
