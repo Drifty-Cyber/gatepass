@@ -13,4 +13,7 @@ return [
         explode(',', (string) env('TRUSTED_PROXIES', '127.0.0.1,::1')),
     ))),
 
+    // Public URL of the web app, used for Paystack return links and emails.
+    'web_url' => rtrim((string) env('WEB_URL', 'http://localhost:3000'), '/'),
+
 ];

@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { getOrder, type Order } from "@/lib/api";
 import { formatEventDate, formatPrice } from "@/lib/format";
 import { readOrderToken } from "@/lib/order-cookie";
-import { cancelHold } from "./actions";
-import { CancelHoldButton, HoldCountdown } from "./hold-controls";
+import { cancelHold, payForOrder } from "./actions";
+import { CancelHoldButton, HoldCountdown, PayButton } from "./hold-controls";
 
 // Reads the buyer's cookie and must 404 for orders that are not theirs, so
 // the lookup runs before streaming starts (same reasoning as the event page).
@@ -16,14 +16,17 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
+export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[id]">) {
   const { id } = await params;
+  const { payment } = await searchParams;
   const token = await readOrderToken(id);
   const order = token ? await getOrder(id, token) : null;
 
   if (!order) {
     notFound();
   }
+
+  const checking = payment === "checking" && order.status === "pending";
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:py-16">
@@ -40,14 +43,55 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
           </p>
         </header>
 
+        {checking && (
+          <Notice tone="info">
+            We are still confirming your payment with Paystack. This page will show your tickets once it clears; you
+            can safely refresh. You will not be charged twice.
+          </Notice>
+        )}
+
         {order.status === "pending" && (
-          <section className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-4 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <section className="flex flex-col gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-4 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
             <p className="text-lg font-medium">
               Held for <HoldCountdown expiresAt={order.expires_at} />
             </p>
-            <p className="text-sm">
-              Payment with Paystack arrives in the next milestone. Until then your tickets are held, and released
-              automatically when the timer runs out.
+            <PayButton
+              label={order.total_kobo === 0 ? "Get free tickets" : `Pay ${formatPrice(order.total_kobo, order.currency)} with Paystack`}
+              action={payForOrder.bind(null, order.id)}
+            />
+          </section>
+        )}
+
+        {order.status === "refund_pending" && (
+          <Notice tone="warn">
+            Your payment arrived after these tickets sold out, or the event was cancelled. We have started a full refund
+            to your original payment method; Paystack usually completes it within a few working days.
+          </Notice>
+        )}
+        {order.status === "refunded" && <Notice tone="info">Your payment has been refunded in full.</Notice>}
+        {order.status === "needs_review" && (
+          <Notice tone="warn">
+            Your payment did not match this order, so no tickets were issued yet. Our team has been alerted and will
+            contact you at {order.buyer_email}.
+          </Notice>
+        )}
+
+        {order.status === "paid" && (
+          <section aria-labelledby="tickets-heading" className="flex flex-col gap-3">
+            <h2 id="tickets-heading" className="text-xl font-semibold">
+              Your tickets
+            </h2>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {order.tickets.map((ticket, index) => (
+                <li key={ticket.id} className="flex flex-col gap-1 rounded-xl border border-neutral-200 px-4 py-4 dark:border-neutral-800">
+                  <span className="text-sm text-neutral-500">Ticket {index + 1}</span>
+                  <span className="font-medium">{ticket.ticket_type}</span>
+                  <span className="font-mono text-xs text-neutral-500">{ticket.id.slice(-8)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-neutral-500">
+              We have emailed these to {order.buyer_email}. Scannable QR codes are added in the next milestone.
             </p>
           </section>
         )}
@@ -81,6 +125,19 @@ export default async function OrderPage({ params }: PageProps<"/orders/[id]">) {
   );
 }
 
+function Notice({ tone, children }: { tone: "info" | "warn"; children: React.ReactNode }) {
+  const styles =
+    tone === "warn"
+      ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
+      : "border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-100";
+
+  return (
+    <p role="status" className={`rounded-xl border px-4 py-3 text-sm ${styles}`}>
+      {children}
+    </p>
+  );
+}
+
 function headline(order: Order): string {
   switch (order.status) {
     case "pending":
@@ -93,7 +150,11 @@ function headline(order: Order): string {
       return "You released these tickets";
     case "failed":
       return "Payment failed";
+    case "refund_pending":
+      return "We are refunding you";
     case "refunded":
       return "This order was refunded";
+    case "needs_review":
+      return "We are checking your payment";
   }
 }

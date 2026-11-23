@@ -40,11 +40,16 @@ cd api && php artisan test
 
 The `Concurrency` suite starts real parallel PHP processes to prove checkout never oversells (see [ADR 0002](docs/adr/0002-inventory-reservations.md)). Run it alone with `php artisan test --testsuite=Concurrency`.
 
-Expired holds are released by a scheduled job. Locally, keep it running with:
+Background work runs on the queue and the scheduler (expired holds, payment reconciliation, refunds, emails). Locally, keep both running:
 
 ```sh
 cd api && php artisan schedule:work
+cd api && php artisan queue:work
 ```
+
+### Paystack
+
+Put a **test** secret key in `api/.env` (`PAYSTACK_SECRET_KEY=sk_test_...`). The API refuses live keys outside production. For webhooks on your machine, expose the API with a tunnel (for example `ngrok http 8000`) and set the webhook URL in the Paystack dashboard to `https://<tunnel>/api/v1/webhooks/paystack`. Without webhooks, payments still confirm when the buyer returns and through reconciliation. See [ADR 0003](docs/adr/0003-payment-confirmation.md) for how payments are confirmed exactly once.
 
 ## API so far (v1)
 
@@ -65,6 +70,9 @@ cd api && php artisan schedule:work
 | POST | `/api/v1/events/{slug}/orders` | none | needs `Idempotency-Key`; holds tickets for 15 min; 10/min per IP, 5/min per email |
 | GET | `/api/v1/orders/{id}` | `X-Order-Token` | buyer views their order; wrong token is a 404 |
 | POST | `/api/v1/orders/{id}/cancel` | `X-Order-Token` | releases the hold |
+| POST | `/api/v1/orders/{id}/pay` | `X-Order-Token` | returns the Paystack checkout URL (or confirms a free order) |
+| POST | `/api/v1/orders/{id}/verify` | `X-Order-Token` | asks Paystack and issues tickets if paid |
+| POST | `/api/v1/webhooks/paystack` | HMAC signature | `charge.success`, `refund.processed`, `refund.failed` |
 
 Tokens are Sanctum personal access tokens that expire after 7 days (`SANCTUM_TOKEN_EXPIRATION_MINUTES`).
 

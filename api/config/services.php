@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'paystack' => [
+        // Test keys only outside production (sk_test_...). Never commit a key.
+        'secret_key' => env('PAYSTACK_SECRET_KEY'),
+        'base_url' => env('PAYSTACK_BASE_URL', 'https://api.paystack.co'),
+        // Optional extra check: only accept webhooks from these IPs. Empty = off.
+        'webhook_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('PAYSTACK_WEBHOOK_IPS', ''))))),
+    ],
+
 ];

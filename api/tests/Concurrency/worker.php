@@ -8,14 +8,18 @@
  * Usage:
  *   php worker.php reserve <event_id> <ticket_type_id> <quantity> <start_at> <n>
  *   php worker.php release <order_id> <status> <start_at>
+ *   php worker.php confirm <payment_id> <start_at>
  */
 
 use App\Actions\Checkout\ReleaseReservation;
 use App\Actions\Checkout\ReserveTickets;
+use App\Actions\Payments\ConfirmPayment;
 use App\Enums\OrderStatus;
 use App\Exceptions\CheckoutException;
 use App\Models\Event;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Payments\Paystack\VerifiedTransaction;
 use Illuminate\Contracts\Console\Kernel;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -56,6 +60,19 @@ if ($mode === 'release') {
     $waitUntil((float) $startAt);
 
     echo $release($order, OrderStatus::from($status)) ? "released\n" : "lost\n";
+    exit(0);
+}
+
+if ($mode === 'confirm') {
+    [, , $paymentId, $startAt] = $argv;
+    $payment = Payment::findOrFail((int) $paymentId);
+    $order = $payment->order;
+    $tx = new VerifiedTransaction($payment->reference, 'success', $order->total_kobo, $order->currency, '999', 'card', now()->toImmutable());
+    $confirm = $app->make(ConfirmPayment::class);
+
+    $waitUntil((float) $startAt);
+
+    echo $confirm($payment, $tx)->value."\n";
     exit(0);
 }
 

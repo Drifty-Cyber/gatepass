@@ -67,6 +67,6 @@ class OrderController extends Controller
 
     private function loadForDisplay(Order $order): Order
     {
-        return $order->load(['event', 'items.ticketType']);
+        return $order->load(OrderResource::RELATIONS);
     }
 }

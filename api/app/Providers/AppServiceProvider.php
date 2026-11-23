@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Payments\Paystack\PaystackClient;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -14,7 +15,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->singleton(PaystackClient::class, fn () => PaystackClient::fromConfig());
     }
 
     public function boot(): void
@@ -64,6 +65,10 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('order-access', fn (Request $request) => Limit::perMinute(30)
             ->by('order-access:'.$request->ip()));
+
+        // Generous: Paystack can burst, and the signature check is cheap.
+        RateLimiter::for('webhooks', fn (Request $request) => Limit::perMinute(600)
+            ->by('webhooks:'.$request->ip()));
 
         RateLimiter::for('register', fn (Request $request) => Limit::perHour(10)
             ->by('register:ip:'.$request->ip()));

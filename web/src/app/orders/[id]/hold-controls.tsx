@@ -38,6 +38,35 @@ export function HoldCountdown({ expiresAt }: { expiresAt: string }) {
   );
 }
 
+export function PayButton({ label, action }: { label: string; action: () => Promise<{ error?: string } | undefined> }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            // On success the action redirects to Paystack and never returns.
+            const result = await action();
+            setError(result?.error ?? null);
+          })
+        }
+        className="h-12 rounded-lg bg-neutral-900 px-6 font-medium text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+      >
+        {pending ? "Opening Paystack..." : label}
+      </button>
+      {error && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function CancelHoldButton({ action }: { action: () => Promise<{ error?: string }> }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);

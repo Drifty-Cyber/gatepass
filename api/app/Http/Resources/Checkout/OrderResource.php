@@ -5,6 +5,7 @@ namespace App\Http\Resources\Checkout;
 use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Ticket;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -16,6 +17,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class OrderResource extends JsonResource
 {
+    /** Relations toArray() reads; load them to avoid lazy loading. */
+    public const RELATIONS = ['event', 'items.ticketType', 'payment', 'tickets.ticketType'];
+
     private bool $withToken = false;
 
     public function withAccessToken(): static
@@ -57,6 +61,14 @@ class OrderResource extends JsonResource
                 'quantity' => $item->quantity,
                 'unit_price_kobo' => $item->unit_price_kobo,
             ])->all(),
+            'payment_status' => $this->payment?->status->value,
+            'tickets' => $this->status === OrderStatus::Paid
+                ? $this->tickets->map(fn (Ticket $ticket) => [
+                    'id' => $ticket->id,
+                    'ticket_type' => $ticket->ticketType->name,
+                    'status' => $ticket->status,
+                ])->all()
+                : [],
             'access_token' => $this->when($this->withToken, fn () => $this->access_token),
         ];
     }

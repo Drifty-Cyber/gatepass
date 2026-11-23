@@ -30,7 +30,15 @@ export type PublicEvent = {
   ticket_types: PublicTicketType[];
 };
 
-export type OrderStatus = "pending" | "paid" | "expired" | "cancelled" | "failed" | "refunded";
+export type OrderStatus =
+  | "pending"
+  | "paid"
+  | "expired"
+  | "cancelled"
+  | "failed"
+  | "refund_pending"
+  | "refunded"
+  | "needs_review";
 
 export type Order = {
   id: string;
@@ -44,8 +52,20 @@ export type Order = {
   created_at: string;
   event: { slug: string; title: string; venue_name: string; starts_at: string; timezone: string };
   items: { ticket_type_id: number; name: string; quantity: number; unit_price_kobo: number }[];
+  payment_status: "initializing" | "initialized" | "success" | "failed" | "abandoned" | null;
+  tickets: { id: string; ticket_type: string; status: "valid" | "used" | "void" }[];
   access_token?: string;
 };
+
+/** Only Paystack's hosted checkout may receive our buyers. */
+export function isPaystackCheckoutUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && ["checkout.paystack.com", "paystack.com"].includes(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
 
 export type ApiError = {
   status: number;
@@ -171,6 +191,43 @@ export async function getOrder(id: string, token: string): Promise<Order | null>
 
   const body = (await response.json()) as { data: Order };
   return body.data;
+}
+
+export async function startPayment(
+  id: string,
+  token: string,
+): Promise<{ ok: true; authorizationUrl: string | null } | { ok: false; error: ApiError }> {
+  if (!UUID_PATTERN.test(id)) {
+    return { ok: false, error: { status: 404, message: "Unknown order." } };
+  }
+
+  const response = await fetch(`${apiBaseUrl()}/orders/${id}/pay`, {
+    method: "POST",
+    headers: { Accept: "application/json", "X-Order-Token": token },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    return { ok: false, error: await toApiError(response) };
+  }
+
+  const body = (await response.json()) as { authorization_url: string | null };
+  return { ok: true, authorizationUrl: body.authorization_url };
+}
+
+/** Asks the API to check with Paystack. Returns false if that could not be done yet. */
+export async function verifyPayment(id: string, token: string): Promise<boolean> {
+  if (!UUID_PATTERN.test(id)) {
+    return false;
+  }
+
+  const response = await fetch(`${apiBaseUrl()}/orders/${id}/verify`, {
+    method: "POST",
+    headers: { Accept: "application/json", "X-Order-Token": token },
+    cache: "no-store",
+  });
+
+  return response.ok;
 }
 
 export async function cancelOrder(id: string, token: string): Promise<{ ok: boolean; error?: ApiError }> {

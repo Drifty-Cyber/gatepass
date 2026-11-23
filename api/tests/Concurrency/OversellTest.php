@@ -2,8 +2,11 @@
 
 use App\Actions\Checkout\ReserveTickets;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Models\Event;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Models\Ticket;
 use App\Models\TicketType;
 use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\Process;
@@ -23,6 +26,7 @@ function runWorkers(int $count, Closure $args): array
         'DB_DATABASE' => config('database.connections.pgsql.database'),
         'CACHE_STORE' => 'array',
         'QUEUE_CONNECTION' => 'sync',
+        'MAIL_MAILER' => 'array',
     ];
 
     // Give every process time to boot, then release them together.
@@ -79,4 +83,27 @@ it('releases a hold exactly once when expiry and cancel race', function () {
         ->and($outcomes['lost'] ?? 0)->toBe(19)
         ->and($type->fresh()->reserved)->toBe(0)
         ->and($order->fresh()->status)->toBeIn([OrderStatus::Expired, OrderStatus::Cancelled]);
+})->group('concurrency');
+
+it('issues tickets once when webhook, return and reconciliation confirm together', function () {
+    $event = Event::factory()->published()->create();
+    $type = TicketType::factory()->for($event)->create(['capacity' => 10, 'price_kobo' => 500000]);
+    $order = app(ReserveTickets::class)($event, 'Racer', 'racer@example.com', [$type->id => 3], 'confirm-race-key-000001')->order;
+    $payment = new Payment;
+    $payment->order_id = $order->id;
+    $payment->provider = 'paystack';
+    $payment->reference = $order->reference;
+    $payment->amount_kobo = $order->total_kobo;
+    $payment->currency = $order->currency;
+    $payment->status = PaymentStatus::Initialized;
+    $payment->save();
+
+    $outcomes = runWorkers(15, fn ($n, $startAt) => ['confirm', $payment->id, sprintf('%.6f', $startAt)]);
+
+    expect($outcomes['issued'] ?? 0)->toBe(1)
+        ->and($outcomes['already_handled'] ?? 0)->toBe(14)
+        ->and(Ticket::where('order_id', $order->id)->count())->toBe(3)
+        ->and($type->fresh()->sold)->toBe(3)
+        ->and($type->fresh()->reserved)->toBe(0)
+        ->and($order->fresh()->status)->toBe(OrderStatus::Paid);
 })->group('concurrency');

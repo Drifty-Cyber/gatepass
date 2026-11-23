@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Checkout\OrderController;
+use App\Http\Controllers\Api\V1\Checkout\PaymentController;
 use App\Http\Controllers\Api\V1\Organiser\EventController as OrganiserEventController;
 use App\Http\Controllers\Api\V1\Organiser\EventStaffController;
 use App\Http\Controllers\Api\V1\Organiser\TicketTypeController;
 use App\Http\Controllers\Api\V1\Public\EventController as PublicEventController;
+use App\Http\Controllers\Api\V1\Webhooks\PaystackWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('v1.')->group(function () {
@@ -27,7 +29,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
     Route::middleware('throttle:order-access')->group(function () {
         Route::get('orders/{order}', [OrderController::class, 'show'])->whereUuid('order')->name('orders.show');
         Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->whereUuid('order')->name('orders.cancel');
+        Route::post('orders/{order}/pay', [PaymentController::class, 'start'])->whereUuid('order')->name('orders.pay');
+        Route::post('orders/{order}/verify', [PaymentController::class, 'verify'])->whereUuid('order')->name('orders.verify');
     });
+
+    // Signed by Paystack; no session or token auth.
+    Route::post('webhooks/paystack', PaystackWebhookController::class)
+        ->middleware('throttle:webhooks')->name('webhooks.paystack');
 
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
