@@ -38,6 +38,12 @@ Tests use a separate `gatepass_test` database:
 cd api && php artisan test
 ```
 
+Web unit tests (offline decisions, IndexedDB store, and a ticket signed by the PHP API verifying in browser code):
+
+```sh
+cd web && npm test
+```
+
 The `Concurrency` suite starts real parallel PHP processes to prove checkout never oversells (see [ADR 0002](docs/adr/0002-inventory-reservations.md)). Run it alone with `php artisan test --testsuite=Concurrency`.
 
 Background work runs on the queue and the scheduler (expired holds, payment reconciliation, refunds, emails). Locally, keep both running:
@@ -79,6 +85,9 @@ Put a **test** secret key in `api/.env` (`PAYSTACK_SECRET_KEY=sk_test_...`). The
 | POST | `/api/v1/scanner/events/{id}/devices` | Bearer (full) | staff get a scan-only device token for one event |
 | GET | `/api/v1/scanner/me` | device token | device, event and live admitted count |
 | POST | `/api/v1/scanner/scan` | device token | `admitted`, `already_used`, `invalid`, `wrong_event`, `void`, `event_cancelled` |
+| GET | `/api/v1/scanner/manifest[?since=]` | device token | ticket list for offline use (full, or changes since a cursor) |
+| POST | `/api/v1/scanner/sync` | device token | uploads up to 200 offline scans; idempotent; reports `conflict` for double entry |
+| GET | `/api/v1/organiser/events/{id}/scan-conflicts` | Bearer (full) | tickets admitted twice (owner, manager) |
 | POST | `/api/v1/scanner/sign-out` | device token | revokes this device |
 
 Tokens are Sanctum personal access tokens that expire after 7 days (`SANCTUM_TOKEN_EXPIRATION_MINUTES`).

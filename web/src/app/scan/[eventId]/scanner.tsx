@@ -2,20 +2,15 @@
 
 import jsQR from "jsqr";
 import { useCallback, useEffect, useRef, useState } from "react";
-
-type Result = {
-  result: "admitted" | "already_used" | "invalid" | "wrong_event" | "void" | "event_cancelled" | "error";
-  message: string;
-  ticket?: { type: string; holder: string } | null;
-  used_at?: string | null;
-  used_by?: string | null;
-};
+import { forgetEvent } from "@/lib/scanner/store";
+import { type GateResult, useGate } from "./use-gate";
 
 type Props = {
   eventId: number;
   eventTitle: string;
   deviceName: string;
-  initialStats: { admitted: number; issued: number };
+  /** Null when the page was rendered without reaching the API. */
+  initialStats: { admitted: number; issued: number } | null;
   forget: () => Promise<void>;
 };
 
@@ -29,43 +24,27 @@ export function Scanner({ eventId, eventTitle, deviceName, initialStats, forget 
   const lastCode = useRef<{ code: string; at: number } | null>(null);
   const busy = useRef(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
-  const [stats, setStats] = useState(initialStats);
+  const [result, setResult] = useState<GateResult | null>(null);
+  const [admittedHere, setAdmittedHere] = useState(0);
   const [manual, setManual] = useState("");
+  const gate = useGate(eventId, deviceName || "This device");
+  const { scan } = gate;
 
-  const submit = useCallback(
-    async (payload: string) => {
-      const now = Date.now();
-      if (busy.current) return;
-      if (lastCode.current && lastCode.current.code === payload && now - lastCode.current.at < SAME_CODE_COOLDOWN_MS) return;
-      lastCode.current = { code: payload, at: now };
-      busy.current = true;
-
-      try {
-        const response = await fetch(`/scan/${eventId}/check`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ payload }),
-        });
-        const body = (await response.json().catch(() => ({}))) as Result & { code?: string };
-
-        if (response.status === 401 || response.status === 403) {
-          setResult({ result: "error", message: body.message ?? "This device can no longer scan. Set it up again." });
-        } else if (!response.ok) {
-          setResult({ result: "error", message: "Could not check this ticket. Try again." });
-        } else {
-          setResult(body);
-          if (body.result === "admitted") setStats((s) => ({ ...s, admitted: s.admitted + 1 }));
-          navigator.vibrate?.(body.result === "admitted" ? 80 : [200, 100, 200]);
-        }
-      } catch {
-        setResult({ result: "error", message: "No connection. Offline scanning arrives in the next milestone." });
-      } finally {
-        busy.current = false;
-      }
-    },
-    [eventId],
-  );
+  const submit = useCallback(async (payload: string) => {
+    const now = Date.now();
+    if (busy.current) return;
+    if (lastCode.current && lastCode.current.code === payload && now - lastCode.current.at < SAME_CODE_COOLDOWN_MS) return;
+    lastCode.current = { code: payload, at: now };
+    busy.current = true;
+    try {
+      const outcome = await scan(payload);
+      setResult(outcome);
+      if (outcome.result === "admitted") setAdmittedHere((n) => n + 1);
+      navigator.vibrate?.(outcome.result === "admitted" ? 80 : [200, 100, 200]);
+    } finally {
+      busy.current = false;
+    }
+  }, [scan]);
 
   // Camera loop: read a frame every 150 ms and look for a QR code.
   useEffect(() => {
@@ -119,30 +98,53 @@ export function Scanner({ eventId, eventTitle, deviceName, initialStats, forget 
     return () => clearTimeout(t);
   }, [result]);
 
-  // Keep the counter honest while other gates scan too.
+  // Cache the scanner page and its scripts so it opens with no signal.
   useEffect(() => {
-    const t = setInterval(async () => {
-      const response = await fetch(`/scan/${eventId}/check`).catch(() => null);
-      if (response?.ok) {
-        const body = (await response.json()) as { stats: { admitted: number; issued: number } };
-        setStats(body.stats);
-      }
-    }, 15000);
-    return () => clearInterval(t);
-  }, [eventId]);
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/scan/" })
+      .then(async () => {
+        const registration = await navigator.serviceWorker.ready;
+        const urls = [
+          window.location.pathname,
+          ...performance
+            .getEntriesByType("resource")
+            .map((entry) => entry.name)
+            .filter((url) => url.startsWith(`${window.location.origin}/_next/static/`)),
+        ];
+        registration.active?.postMessage({ type: "cache-urls", urls });
+      })
+      .catch(() => undefined);
+  }, []);
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 py-6">
       <header className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold leading-tight">{eventTitle}</h1>
-          <p className="text-sm text-neutral-500">{deviceName}</p>
+          <h1 className="text-lg font-semibold leading-tight">{eventTitle || gate.meta?.eventTitle || "Scanner"}</h1>
+          <p className="text-sm text-neutral-500">{deviceName || "This device"}</p>
         </div>
-        <p className="text-right text-sm tabular-nums" aria-label="Admitted so far">
-          <span className="text-2xl font-semibold">{stats.admitted}</span>
-          <span className="text-neutral-500"> / {stats.issued}</span>
+        <p className="text-right text-sm tabular-nums" aria-label="Admitted on this device">
+          <span className="text-2xl font-semibold">{admittedHere}</span>
+          <span className="block text-xs text-neutral-500">
+            admitted here{initialStats ? ` · ${initialStats.issued} issued` : ""}
+          </span>
         </p>
       </header>
+
+      <StatusBar online={gate.online} pending={gate.pending} ticketCount={gate.ticketCount} syncedAt={gate.meta?.syncedAt ?? null} />
+
+      {gate.conflicts > 0 && (
+        <p role="alert" className="rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+          {gate.conflicts} ticket{gate.conflicts > 1 ? "s were" : " was"} also admitted by another gate while this phone was offline. The organiser
+          can see the details.
+        </p>
+      )}
+      {gate.deviceRevoked && (
+        <p role="alert" className="rounded-lg border border-red-400 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100">
+          This device has been signed out or removed from the event. Set it up again to keep scanning.
+        </p>
+      )}
 
       <div className="relative aspect-square overflow-hidden rounded-2xl bg-neutral-900">
         <video ref={videoRef} muted playsInline className="h-full w-full object-cover" aria-label="Camera view" />
@@ -178,16 +180,41 @@ export function Scanner({ eventId, eventTitle, deviceName, initialStats, forget 
         </button>
       </form>
 
-      <form action={forget}>
-        <button type="submit" className="text-sm text-neutral-500 underline underline-offset-4">
-          Stop scanning on this device
-        </button>
-      </form>
+      <button
+        type="button"
+        onClick={async () => {
+          if (gate.pending > 0 && !window.confirm(`${gate.pending} scans have not uploaded yet and will be lost. Stop anyway?`)) return;
+          await forgetEvent(eventId);
+          await forget();
+        }}
+        className="self-start text-sm text-neutral-500 underline underline-offset-4"
+      >
+        Stop scanning on this device
+      </button>
     </main>
   );
 }
 
-function ResultPanel({ result }: { result: Result }) {
+function StatusBar({ online, pending, ticketCount, syncedAt }: { online: boolean | null; pending: number; ticketCount: number; syncedAt: string | null }) {
+  const label = online === null ? "Connecting..." : online ? "Online" : "Offline";
+  const dot = online === null ? "bg-neutral-400" : online ? "bg-emerald-500" : "bg-amber-500";
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-neutral-200 px-3 py-2 text-xs dark:border-neutral-800" aria-live="polite">
+      <span className="flex items-center gap-1.5 font-medium">
+        <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden="true" />
+        {label}
+      </span>
+      <span>{pending === 0 ? "All scans uploaded" : `${pending} waiting to upload`}</span>
+      <span className="text-neutral-500">
+        {ticketCount > 0 ? `${ticketCount} tickets ready offline` : "Ticket list not downloaded yet"}
+        {syncedAt ? ` · updated ${new Date(syncedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
+      </span>
+    </div>
+  );
+}
+
+function ResultPanel({ result }: { result: GateResult }) {
   const good = result.result === "admitted";
   const title =
     {
@@ -199,6 +226,13 @@ function ResultPanel({ result }: { result: Result }) {
       event_cancelled: "Event cancelled",
       error: "Problem",
     }[result.result] ?? "Problem";
+
+  const detail =
+    result.result === "invalid"
+      ? "Not a Gatepass ticket, or it has been tampered with."
+      : result.result === "wrong_event"
+        ? "This ticket is for a different event."
+        : result.message;
 
   return (
     <div
@@ -218,7 +252,9 @@ function ResultPanel({ result }: { result: Result }) {
           {result.used_by ? ` by ${result.used_by}` : ""}
         </p>
       )}
-      {!good && result.result !== "already_used" && <p className="text-sm opacity-90">{result.message}</p>}
+      {good && result.unknownTicket && <p className="text-sm opacity-90">Genuine ticket bought after the last download.</p>}
+      {result.offline && <p className="rounded-full bg-black/25 px-3 py-0.5 text-xs uppercase tracking-wide">Offline · will upload later</p>}
+      {!good && result.result !== "already_used" && detail && <p className="text-sm opacity-90">{detail}</p>}
     </div>
   );
 }

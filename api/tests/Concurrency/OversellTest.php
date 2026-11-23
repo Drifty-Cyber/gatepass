@@ -136,3 +136,28 @@ it('admits a ticket once when many gates scan it at the same instant', function 
         ->and($outcomes['already_used'] ?? 0)->toBe(15)
         ->and(Scan::where('ticket_id', $ticket->id)->where('result', 'admitted')->count())->toBe(1);
 })->group('concurrency');
+
+it('turns simultaneous offline syncs of one ticket into one admit and conflicts', function () {
+    $event = Event::factory()->published()->create(['starts_at' => now()->subHour(), 'ends_at' => now()->addHours(4)]);
+    $type = TicketType::factory()->for($event)->create(['price_kobo' => 0]);
+    $order = app(ReserveTickets::class)($event, 'Racer', 'racer@example.com', [$type->id => 1], 'sync-race-key-0000000001')->order;
+    app(ConfirmPayment::class)->confirmFree($order);
+    $ticket = Ticket::where('order_id', $order->id)->sole();
+    $payload = app(TicketSigner::class)->payloadFor($ticket);
+
+    $devices = collect(range(1, 8))->map(function ($n) use ($event) {
+        $device = new ScannerDevice;
+        $device->event_id = $event->id;
+        $device->user_id = $event->organiser_id;
+        $device->name = "Offline gate {$n}";
+        $device->save();
+
+        return $device->id;
+    });
+
+    $outcomes = runWorkers(8, fn ($n, $startAt) => ['sync', $devices[$n - 1], $payload, sprintf('%.6f', $startAt)]);
+
+    expect($outcomes['admitted'] ?? 0)->toBe(1)
+        ->and($outcomes['conflict'] ?? 0)->toBe(7)
+        ->and(Scan::where('ticket_id', $ticket->id)->where('result', 'conflict')->count())->toBe(7);
+})->group('concurrency');

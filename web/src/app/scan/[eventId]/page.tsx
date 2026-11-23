@@ -24,7 +24,7 @@ export default async function ScanEventPage({ params }: PageProps<"/scan/[eventI
 
   const deviceToken = await readDeviceToken(eventId);
   if (deviceToken) {
-    const status = await scannerStatus(deviceToken);
+    const status = await scannerStatus(deviceToken).catch(() => ({ status: 503, body: null }));
     if (status.status === 200) {
       const data = status.body as Status;
       return (
@@ -35,6 +35,13 @@ export default async function ScanEventPage({ params }: PageProps<"/scan/[eventI
           initialStats={data.stats}
           forget={forgetDevice.bind(null, eventId)}
         />
+      );
+    }
+    if (status.status >= 500) {
+      // The API is unreachable. Keep the gate working: the scanner fills in
+      // the event from the copy stored on this phone.
+      return (
+        <Scanner eventId={eventId} eventTitle="" deviceName="" initialStats={null} forget={forgetDevice.bind(null, eventId)} />
       );
     }
     // Revoked or expired: fall through and offer to register again.

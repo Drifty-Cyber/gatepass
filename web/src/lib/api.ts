@@ -351,3 +351,14 @@ export async function acceptInvitation(
 export async function scannerSignOut(deviceToken: string): Promise<void> {
   await authedFetch("/scanner/sign-out", deviceToken, { method: "POST" }).catch(() => undefined);
 }
+
+export async function scannerManifest(deviceToken: string, since: string | null): Promise<{ status: number; body: unknown }> {
+  const query = since ? `?since=${encodeURIComponent(since)}` : "";
+  const response = await authedFetch(`/scanner/manifest${query}`, deviceToken);
+  return { status: response.status, body: await response.json().catch(() => ({})) };
+}
+
+export async function scannerSync(deviceToken: string, scans: unknown[]): Promise<{ status: number; body: unknown }> {
+  const response = await authedFetch("/scanner/sync", deviceToken, { method: "POST", body: JSON.stringify({ scans }) });
+  return { status: response.status, body: await response.json().catch(() => ({})) };
+}

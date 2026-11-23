@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Checkout\OrderController;
 use App\Http\Controllers\Api\V1\Checkout\PaymentController;
 use App\Http\Controllers\Api\V1\Organiser\EventController as OrganiserEventController;
 use App\Http\Controllers\Api\V1\Organiser\EventStaffController;
+use App\Http\Controllers\Api\V1\Organiser\ScanReportController;
 use App\Http\Controllers\Api\V1\Organiser\StaffInvitationController;
 use App\Http\Controllers\Api\V1\Organiser\TicketTypeController;
 use App\Http\Controllers\Api\V1\Public\EventController as PublicEventController;
@@ -54,6 +55,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::middleware(['scanner.device', 'throttle:scans'])->prefix('scanner')->name('scanner.')->group(function () {
             Route::get('me', [ScannerController::class, 'me'])->name('me');
             Route::post('scan', [ScannerController::class, 'scan'])->name('scan');
+            Route::get('manifest', [ScannerController::class, 'manifest'])->name('manifest');
+            Route::post('sync', [ScannerController::class, 'sync'])->name('sync');
             Route::post('sign-out', [ScannerController::class, 'signOut'])->name('sign-out');
         });
 
@@ -70,6 +73,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
 
             Route::get('events/{event}/staff', [EventStaffController::class, 'index'])->name('events.staff.index');
             Route::delete('events/{event}/staff/{user}', [EventStaffController::class, 'destroy'])->name('events.staff.destroy');
+
+            Route::get('events/{event}/scan-conflicts', [ScanReportController::class, 'conflicts'])->name('events.scan-conflicts');
 
             Route::get('events/{event}/invitations', [StaffInvitationController::class, 'index'])->name('events.invitations.index');
             Route::post('events/{event}/invitations', [StaffInvitationController::class, 'store'])

@@ -10,12 +10,14 @@
  *   php worker.php release <order_id> <status> <start_at>
  *   php worker.php confirm <payment_id> <start_at>
  *   php worker.php scan <device_id> <payload> <start_at>
+ *   php worker.php sync <device_id> <payload> <start_at>
  */
 
 use App\Actions\Checkout\ReleaseReservation;
 use App\Actions\Checkout\ReserveTickets;
 use App\Actions\Payments\ConfirmPayment;
 use App\Actions\Scanning\ScanTicket;
+use App\Actions\Scanning\SyncOfflineScans;
 use App\Enums\OrderStatus;
 use App\Exceptions\CheckoutException;
 use App\Models\Event;
@@ -24,6 +26,7 @@ use App\Models\Payment;
 use App\Models\ScannerDevice;
 use App\Payments\Paystack\VerifiedTransaction;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Str;
 
 require __DIR__.'/../../vendor/autoload.php';
 
@@ -88,6 +91,24 @@ if ($mode === 'scan') {
     $waitUntil((float) $startAt);
 
     echo $scan($device, $event, $payload)['result']."\n";
+    exit(0);
+}
+
+if ($mode === 'sync') {
+    [, , $deviceId, $payload, $startAt] = $argv;
+    $device = ScannerDevice::findOrFail((int) $deviceId);
+    $event = Event::findOrFail($device->event_id);
+    $sync = $app->make(SyncOfflineScans::class);
+    $scan = [
+        'client_scan_id' => (string) Str::uuid(),
+        'payload' => $payload,
+        'scanned_at' => now()->subMinutes(2)->toIso8601String(),
+        'offline_result' => 'admitted',
+    ];
+
+    $waitUntil((float) $startAt);
+
+    echo $sync($device, $event, [$scan])[0]['result']."\n";
     exit(0);
 }
 
