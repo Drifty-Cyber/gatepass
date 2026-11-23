@@ -46,5 +46,31 @@ cd api && php artisan test
 | POST | `/api/v1/auth/login` | none | 5/min per account+IP, 30/hour per account, 30/min per IP |
 | POST | `/api/v1/auth/logout` | Bearer | revokes the current token |
 | GET | `/api/v1/me` | Bearer | current user |
+| GET | `/api/v1/events` | none | published upcoming events, 60/min per IP |
+| GET | `/api/v1/events/{slug}` | none | published or cancelled event with ticket availability |
+| GET, POST | `/api/v1/organiser/events` | Bearer | events you own or staff; create a draft |
+| GET, PATCH, DELETE | `/api/v1/organiser/events/{id}` | Bearer | delete only drafts with no sales |
+| POST | `/api/v1/organiser/events/{id}/publish` | Bearer | needs at least one ticket type |
+| POST | `/api/v1/organiser/events/{id}/cancel` | Bearer | owner only |
+| POST, PATCH, DELETE | `/api/v1/organiser/events/{id}/ticket-types[/{ticketTypeId}]` | Bearer | capacity never below sold + reserved |
+| GET, DELETE | `/api/v1/organiser/events/{id}/staff[/{userId}]` | Bearer | list (owner, manager); remove (owner) |
 
 Tokens are Sanctum personal access tokens that expire after 7 days (`SANCTUM_TOKEN_EXPIRATION_MINUTES`).
+
+### Roles
+
+| Action | Owner | Manager | Scanner | Anyone else |
+|---|---|---|---|---|
+| View event in organiser API | yes | yes | yes | 404 |
+| Edit event and ticket types, publish | yes | yes | no | 404 |
+| Cancel, delete, remove staff | yes | no | no | 404 |
+
+### Local demo data
+
+`php artisan migrate:fresh --seed` creates a published demo event at `/e/lagos-tech-fest-demo` and prints a one-off random password for `organiser@gatepass.test`.
+
+## Known risks and open items
+
+- The public API limit is per IP, and the web app calls it from its server, so every visitor shares one budget. Event pages are cached for 30 seconds to soften this. Before launch the web server needs either a server-to-server key with its own limit or trusted forwarding of the visitor IP.
+- Staff can only be listed and removed. Adding staff by email invitation lands with the scanner work (M4).
+- Registration reveals whether an email already has an account (the "email taken" error). Acceptable for organiser sign-up; revisit if buyer accounts are added.
