@@ -90,7 +90,7 @@ Before doors open, each device downloads the event's ticket manifest into Indexe
 
 - [x] M0: repo skeleton, CI, auth (Docker Compose deferred; roles land with events in M1)
 - [x] M1: events, ticket types, roles and policies, public event page
-- [ ] M2: reservations and checkout, concurrency tests, k6 oversell proof
+- [x] M2: reservations and checkout, multi-process concurrency tests (k6 run against a multi-worker server moves to M7 with Docker)
 - [ ] M3: Paystack checkout, webhooks, verify call, reconciliation, ticket issuance and email
 - [ ] M4: signed QR codes, online scanning
 - [ ] M5: offline scanner PWA, sync, conflict reporting

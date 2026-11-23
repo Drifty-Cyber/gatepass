@@ -38,6 +38,14 @@ Tests use a separate `gatepass_test` database:
 cd api && php artisan test
 ```
 
+The `Concurrency` suite starts real parallel PHP processes to prove checkout never oversells (see [ADR 0002](docs/adr/0002-inventory-reservations.md)). Run it alone with `php artisan test --testsuite=Concurrency`.
+
+Expired holds are released by a scheduled job. Locally, keep it running with:
+
+```sh
+cd api && php artisan schedule:work
+```
+
 ## API so far (v1)
 
 | Method | Path | Auth | Notes |
@@ -54,6 +62,9 @@ cd api && php artisan test
 | POST | `/api/v1/organiser/events/{id}/cancel` | Bearer | owner only |
 | POST, PATCH, DELETE | `/api/v1/organiser/events/{id}/ticket-types[/{ticketTypeId}]` | Bearer | capacity never below sold + reserved |
 | GET, DELETE | `/api/v1/organiser/events/{id}/staff[/{userId}]` | Bearer | list (owner, manager); remove (owner) |
+| POST | `/api/v1/events/{slug}/orders` | none | needs `Idempotency-Key`; holds tickets for 15 min; 10/min per IP, 5/min per email |
+| GET | `/api/v1/orders/{id}` | `X-Order-Token` | buyer views their order; wrong token is a 404 |
+| POST | `/api/v1/orders/{id}/cancel` | `X-Order-Token` | releases the hold |
 
 Tokens are Sanctum personal access tokens that expire after 7 days (`SANCTUM_TOKEN_EXPIRATION_MINUTES`).
 
@@ -71,6 +82,7 @@ Tokens are Sanctum personal access tokens that expire after 7 days (`SANCTUM_TOK
 
 ## Known risks and open items
 
-- The public API limit is per IP, and the web app calls it from its server, so every visitor shares one budget. Event pages are cached for 30 seconds to soften this. Before launch the web server needs either a server-to-server key with its own limit or trusted forwarding of the visitor IP.
+- The web server forwards each buyer's IP in `X-Forwarded-For`, and the API trusts that header only from hosts in `TRUSTED_PROXIES` (defaults to localhost). Set it to the web server's address in production.
+- Bots can hold stock without paying, within the rate limits and two open holds per email. Add a CAPTCHA or queue if this is abused.
 - Staff can only be listed and removed. Adding staff by email invitation lands with the scanner work (M4).
 - Registration reveals whether an email already has an account (the "email taken" error). Acceptable for organiser sign-up; revisit if buyer accounts are added.

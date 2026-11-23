@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -25,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
 
             return $this->app->isProduction() ? $rule->uncompromised() : $rule;
         });
+
+        TrustProxies::at(config('gatepass.trusted_proxies'));
 
         $this->configureRateLimiting();
     }
@@ -49,6 +52,18 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('public', fn (Request $request) => Limit::perMinute(60)
             ->by('public:'.$request->ip()));
+
+        RateLimiter::for('checkout', function (Request $request) {
+            $email = mb_strtolower(trim((string) $request->input('buyer_email')));
+
+            return [
+                Limit::perMinute(10)->by('checkout:ip:'.$request->ip()),
+                Limit::perMinute(5)->by('checkout:email:'.sha1($email)),
+            ];
+        });
+
+        RateLimiter::for('order-access', fn (Request $request) => Limit::perMinute(30)
+            ->by('order-access:'.$request->ip()));
 
         RateLimiter::for('register', fn (Request $request) => Limit::perHour(10)
             ->by('register:ip:'.$request->ip()));

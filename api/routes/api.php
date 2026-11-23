@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Auth\AuthController;
+use App\Http\Controllers\Api\V1\Checkout\OrderController;
 use App\Http\Controllers\Api\V1\Organiser\EventController as OrganiserEventController;
 use App\Http\Controllers\Api\V1\Organiser\EventStaffController;
 use App\Http\Controllers\Api\V1\Organiser\TicketTypeController;
@@ -17,6 +18,15 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('events', [PublicEventController::class, 'index'])->name('events.index');
         Route::get('events/{slug}', [PublicEventController::class, 'show'])
             ->where('slug', '[a-z0-9-]{1,80}')->name('events.show');
+    });
+
+    Route::post('events/{slug}/orders', [OrderController::class, 'store'])
+        ->where('slug', '[a-z0-9-]{1,80}')
+        ->middleware('throttle:checkout')->name('orders.store');
+
+    Route::middleware('throttle:order-access')->group(function () {
+        Route::get('orders/{order}', [OrderController::class, 'show'])->whereUuid('order')->name('orders.show');
+        Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->whereUuid('order')->name('orders.cancel');
     });
 
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {

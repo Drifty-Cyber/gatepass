@@ -97,6 +97,10 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Laravel writes timestamps without an offset. Pinning the session
+            // to UTC (the app timezone) stops Postgres reading them in the
+            // server's local zone, which silently shifts every time.
+            'timezone' => 'UTC',
         ],
 
         'sqlsrv' => [

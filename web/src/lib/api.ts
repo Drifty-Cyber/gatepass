@@ -30,7 +30,33 @@ export type PublicEvent = {
   ticket_types: PublicTicketType[];
 };
 
-const SLUG_PATTERN = /^[a-z0-9-]{1,80}$/;
+export type OrderStatus = "pending" | "paid" | "expired" | "cancelled" | "failed" | "refunded";
+
+export type Order = {
+  id: string;
+  reference: string;
+  status: OrderStatus;
+  buyer_name: string;
+  buyer_email: string;
+  total_kobo: number;
+  currency: string;
+  expires_at: string;
+  created_at: string;
+  event: { slug: string; title: string; venue_name: string; starts_at: string; timezone: string };
+  items: { ticket_type_id: number; name: string; quantity: number; unit_price_kobo: number }[];
+  access_token?: string;
+};
+
+export type ApiError = {
+  status: number;
+  message: string;
+  code?: string;
+  details?: Record<string, unknown>;
+  fieldErrors?: Record<string, string[]>;
+};
+
+export const SLUG_PATTERN = /^[a-z0-9-]{1,80}$/;
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function apiBaseUrl(): string {
   const url = process.env.GATEPASS_API_URL;
@@ -38,6 +64,23 @@ function apiBaseUrl(): string {
     throw new Error("GATEPASS_API_URL is not set");
   }
   return url.replace(/\/+$/, "");
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  const body = (await response.json().catch(() => ({}))) as {
+    message?: string;
+    code?: string;
+    details?: Record<string, unknown>;
+    errors?: Record<string, string[]>;
+  };
+
+  return {
+    status: response.status,
+    message: body.message ?? "Something went wrong. Please try again.",
+    code: body.code,
+    details: body.details,
+    fieldErrors: body.errors,
+  };
 }
 
 /**
@@ -67,4 +110,79 @@ export async function getPublicEvent(slug: string): Promise<PublicEvent | null> 
 
   const body = (await response.json()) as { data: PublicEvent };
   return body.data;
+}
+
+export type CreateOrderInput = {
+  buyer_name: string;
+  buyer_email: string;
+  items: { ticket_type_id: number; quantity: number }[];
+};
+
+/**
+ * Never cached. `clientIp` is forwarded so the API rate-limits each buyer
+ * separately; the API only trusts it because this server is a trusted proxy.
+ */
+export async function createOrder(
+  slug: string,
+  input: CreateOrderInput,
+  idempotencyKey: string,
+  clientIp: string | null,
+): Promise<{ ok: true; order: Order } | { ok: false; error: ApiError }> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    "Idempotency-Key": idempotencyKey,
+  };
+  if (clientIp) {
+    headers["X-Forwarded-For"] = clientIp;
+  }
+
+  const response = await fetch(`${apiBaseUrl()}/events/${encodeURIComponent(slug)}/orders`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    return { ok: false, error: await toApiError(response) };
+  }
+
+  const body = (await response.json()) as { data: Order };
+  return { ok: true, order: body.data };
+}
+
+export async function getOrder(id: string, token: string): Promise<Order | null> {
+  if (!UUID_PATTERN.test(id)) {
+    return null;
+  }
+
+  const response = await fetch(`${apiBaseUrl()}/orders/${id}`, {
+    headers: { Accept: "application/json", "X-Order-Token": token },
+    cache: "no-store",
+  });
+
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new Error(`Order API returned ${response.status}`);
+  }
+
+  const body = (await response.json()) as { data: Order };
+  return body.data;
+}
+
+export async function cancelOrder(id: string, token: string): Promise<{ ok: boolean; error?: ApiError }> {
+  if (!UUID_PATTERN.test(id)) {
+    return { ok: false };
+  }
+
+  const response = await fetch(`${apiBaseUrl()}/orders/${id}/cancel`, {
+    method: "POST",
+    headers: { Accept: "application/json", "X-Order-Token": token },
+    cache: "no-store",
+  });
+
+  return response.ok ? { ok: true } : { ok: false, error: await toApiError(response) };
 }
