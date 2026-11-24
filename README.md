@@ -51,7 +51,10 @@ Background work runs on the queue and the scheduler (expired holds, payment reco
 ```sh
 cd api && php artisan schedule:work
 cd api && php artisan queue:work
+cd api && php artisan reverb:start   # live dashboard websocket
 ```
+
+The organiser dashboard is at `/dashboard` (sign up at `/register`). Security controls and open items are listed in [docs/SECURITY.md](docs/SECURITY.md).
 
 ### Paystack
 
@@ -88,6 +91,9 @@ Put a **test** secret key in `api/.env` (`PAYSTACK_SECRET_KEY=sk_test_...`). The
 | GET | `/api/v1/scanner/manifest[?since=]` | device token | ticket list for offline use (full, or changes since a cursor) |
 | POST | `/api/v1/scanner/sync` | device token | uploads up to 200 offline scans; idempotent; reports `conflict` for double entry |
 | GET | `/api/v1/organiser/events/{id}/scan-conflicts` | Bearer (full) | tickets admitted twice (owner, manager) |
+| POST | `/api/v1/auth/email/send-code`, `/api/v1/auth/email/verify` | Bearer | 6-digit email code; required before organiser actions |
+| GET | `/api/v1/organiser/events/{id}/stats` | Bearer (full) | sales, revenue, admissions per minute (owner, manager) |
+| GET | `/api/v1/organiser/events/{id}/orders` | Bearer (full) | paginated, searchable (owner, manager) |
 | POST | `/api/v1/scanner/sign-out` | device token | revokes this device |
 
 Tokens are Sanctum personal access tokens that expire after 7 days (`SANCTUM_TOKEN_EXPIRATION_MINUTES`).

@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\Scan;
 use App\Models\ScannerDevice;
 use App\Models\Ticket;
+use App\Support\LiveStats;
 use App\Tickets\TicketSigner;
 use Illuminate\Support\Facades\DB;
 
@@ -50,6 +51,8 @@ class ScanTicket
         $ticket = Ticket::with(['ticketType:id,name', 'order:id,buyer_name'])->find($parsed['ticket_id']);
 
         if ($admitted) {
+            LiveStats::changed($device->event_id);
+
             return $this->record($device, $ticket->id, 'admitted', 'Admit one.', $ticket);
         }
 

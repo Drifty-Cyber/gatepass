@@ -14,6 +14,7 @@ use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\Ticket;
 use App\Payments\Paystack\VerifiedTransaction;
+use App\Support\LiveStats;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -111,6 +112,7 @@ class ConfirmPayment
 
         if ($outcome === ConfirmOutcome::Issued) {
             Mail::to(Order::whereKey($payment->order_id)->value('buyer_email'))->queue(new TicketsIssued($payment->order_id));
+            LiveStats::changed((int) Order::whereKey($payment->order_id)->value('event_id'));
         }
 
         return $outcome;
@@ -139,6 +141,7 @@ class ConfirmPayment
 
         if ($outcome === ConfirmOutcome::Issued) {
             Mail::to($order->buyer_email)->queue(new TicketsIssued($order->id));
+            LiveStats::changed($order->event_id);
         }
 
         return $outcome;

@@ -83,6 +83,22 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('scans', fn (Request $request) => Limit::perMinute(240)
             ->by('scans:'.$request->user()?->currentAccessToken()?->getKey()));
 
+        RateLimiter::for('email-code-send', fn (Request $request) => [
+            Limit::perMinutes(10, 3)->by('email-code-send:10m:'.$request->user()?->id),
+            Limit::perDay(10)->by('email-code-send:day:'.$request->user()?->id),
+        ]);
+
+        // Six digits is a million options; with five tries per code and this
+        // cap, guessing is hopeless. Per account, plus per IP.
+        RateLimiter::for('email-code-verify', fn (Request $request) => [
+            Limit::perMinute(10)->by('email-code-verify:user:'.$request->user()?->id),
+            Limit::perHour(30)->by('email-code-verify:user:h:'.$request->user()?->id),
+            Limit::perMinute(30)->by('email-code-verify:ip:'.$request->ip()),
+        ]);
+
+        RateLimiter::for('event-create', fn (Request $request) => Limit::perHour(30)
+            ->by('event-create:'.$request->user()?->id));
+
         RateLimiter::for('register', fn (Request $request) => Limit::perHour(10)
             ->by('register:ip:'.$request->ip()));
     }

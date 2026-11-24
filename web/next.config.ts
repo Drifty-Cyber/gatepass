@@ -1,5 +1,39 @@
 import type { NextConfig } from "next";
 
+const isDev = process.env.NODE_ENV === "development";
+
+/** The Reverb websocket the dashboard may connect to (and nothing else off-site). */
+function websocketOrigin(): string {
+  const host = process.env.NEXT_PUBLIC_REVERB_HOST;
+  if (!host) return "";
+  const scheme = process.env.NEXT_PUBLIC_REVERB_SCHEME === "https" ? "wss" : "ws";
+  const port = process.env.NEXT_PUBLIC_REVERB_PORT;
+  return ` ${scheme}://${host}${port ? `:${port}` : ""}`;
+}
+
+/*
+ * Content Security Policy without nonces (see docs/SECURITY.md): Next.js
+ * needs inline bootstrap scripts, and nonces would force every page to render
+ * dynamically. Everything else is pinned to this origin: no third-party
+ * scripts, frames, plugins, form targets or connections.
+ */
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  `connect-src 'self'${websocketOrigin()}${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
+  "media-src 'self' blob:",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://checkout.paystack.com",
+  "frame-ancestors 'none'",
+  ...(isDev ? [] : ["upgrade-insecure-requests"]),
+].join("; ");
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -17,11 +51,14 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: [
+          { key: "Content-Security-Policy", value: csp },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
           // Camera is allowed for this origin only, for the gate scanner.
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
+          ...(isDev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]),
         ],
       },
       {

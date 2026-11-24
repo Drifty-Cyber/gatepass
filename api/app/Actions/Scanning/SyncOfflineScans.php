@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\Scan;
 use App\Models\ScannerDevice;
 use App\Models\Ticket;
+use App\Support\LiveStats;
 use App\Tickets\TicketSigner;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -32,7 +33,13 @@ class SyncOfflineScans
      */
     public function __invoke(ScannerDevice $device, Event $event, array $scans): array
     {
-        return array_map(fn (array $scan) => $this->apply($device, $event, $scan), $scans);
+        $results = array_map(fn (array $scan) => $this->apply($device, $event, $scan), $scans);
+
+        if (in_array('admitted', array_column($results, 'result'), true)) {
+            LiveStats::changed($device->event_id);
+        }
+
+        return $results;
     }
 
     /**
