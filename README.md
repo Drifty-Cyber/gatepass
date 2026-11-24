@@ -1,119 +1,103 @@
 # Gatepass
 
-Event ticketing with Paystack checkout, signed QR tickets and offline-first gate check-in.
+Event ticketing for Nigerian events: organisers sell through Paystack, buyers get signed QR tickets, and gate staff scan on their phones, online or with no signal at all. Every ticket admits exactly one person, once.
 
-The full plan (features, data model, hard problems, milestones) is in [PLAN.md](PLAN.md). Architecture decisions go in [docs/adr](docs/adr).
+It is a small product with four hard problems in it, each solved deliberately and proven with tests:
 
-## Layout
+| Problem | How Gatepass handles it | Proof |
+|---|---|---|
+| **Overselling** when hundreds of buyers hit "buy" at once | One conditional `UPDATE` per ticket type, all-or-nothing orders, a database `CHECK` as backstop, 15-minute holds | 60 parallel processes for 20 seats never oversell; k6 script for 500 buyers vs 100 seats ([ADR 0002](docs/adr/0002-inventory-reservations.md)) |
+| **Money taken but no ticket** | Return page, signed webhook and a reconciliation job all feed one locked confirm step; Paystack verify is the only truth; late payments are re-checked or refunded | 15 processes confirming one payment issue tickets once ([ADR 0003](docs/adr/0003-payment-confirmation.md)) |
+| **Fake or duplicate tickets** | Ed25519-signed QR codes per event; admit is a single compare-and-set | 16 scans of one ticket from 4 gates admit once; a PHP-signed ticket verifies in browser code ([ADR 0004](docs/adr/0004-ticket-signing-and-scanning.md)) |
+| **Scanning with no signal** | Phones keep a delta-synced ticket list and the event public key, admit offline, upload idempotently; double entry is reported, not hidden | 8 offline phones syncing one ticket: 1 admit, 7 conflicts ([ADR 0005](docs/adr/0005-offline-scanning.md)) |
 
-| Folder | What |
+## Architecture
+
+```mermaid
+flowchart LR
+  buyer([Buyer]) --> web
+  organiser([Organiser]) --> web
+  phone([Gate phone<br/>scanner PWA]) --> web
+  paystack([Paystack]) -- signed webhooks --> api
+
+  subgraph server [One server, Docker Compose]
+    caddy[Caddy<br/>HTTPS] --> web[Next.js 16<br/>pages + same-origin proxies]
+    caddy --> api
+    caddy --> reverb[Reverb<br/>websocket]
+    web -- bearer token from<br/>httpOnly cookie --> api[Laravel 13 API<br/>FrankenPHP]
+    api --> pg[(PostgreSQL 17)]
+    api --> redis[(Redis)]
+    queue[Queue worker<br/>emails, refunds, broadcasts] --> redis
+    queue --> reverb
+    scheduler[Scheduler<br/>hold expiry, reconciliation] --> pg
+  end
+
+  api -- verify, refund --> paystack
+  reverb -- live counts --> organiser
+```
+
+- **API tokens never reach browser JavaScript.** The Next.js server keeps them in httpOnly cookies and calls the API itself ([ADR 0001](docs/adr/0001-api-token-auth.md)).
+- **The API is private.** Only Paystack webhooks and the health check are exposed through Caddy.
+- **Scanner phones** get a scan-only token per event, kept in a `SameSite=Strict` cookie, and work offline from IndexedDB.
+
+## Features
+
+- Organisers: sign up with email code, create events and ticket types, publish, cancel, invite gate staff by email, see sales, revenue, orders and a live check-in counter.
+- Buyers: guest checkout, 15-minute holds, Paystack payment, QR tickets on the order page and by email, automatic refunds when a late payment cannot be honoured.
+- Gate staff: phone scanner with camera or paste box, instant green/red result, online first with offline fallback, double-entry warnings.
+
+Security controls, with the test that proves each one, are in [docs/SECURITY.md](docs/SECURITY.md).
+
+## Stack
+
+Laravel 13 (PHP 8.4), PostgreSQL 17, Redis, Laravel Reverb, Sanctum · Next.js 16 (React 19, TypeScript, Tailwind) · Pest, Vitest, k6 · Docker Compose, Caddy, FrankenPHP · GitHub Actions.
+
+## Repository
+
+| Path | What |
 |---|---|
-| `api/` | Laravel 13 API (PHP 8.4, PostgreSQL, Redis, Sanctum) |
-| `web/` | Next.js 16 organiser and buyer app, scanner PWA |
-| `docs/` | Architecture notes and ADRs |
+| `api/` | Laravel API, jobs, scheduler, tests (`tests/Concurrency` runs real parallel processes) |
+| `web/` | Next.js app: public pages, checkout, dashboard, scanner PWA |
+| `infra/` | Docker Compose stack, Caddyfile, k6 load test |
+| `docs/` | ADRs, [API reference](docs/API.md), [security](docs/SECURITY.md), [deploy guide](docs/DEPLOY.md), [demo script](docs/DEMO.md) |
+| `PLAN.md` | Original plan and milestones |
 
-## Run locally
+## Run it
 
-Needs PHP 8.4, Composer, Node 24, PostgreSQL 17 and Redis. Docker Compose is planned.
-
-```sh
-# API
-cd api
-cp .env.example .env
-composer install
-php artisan key:generate
-php artisan migrate
-php artisan serve          # http://localhost:8000
-
-# Web
-cd web
-cp .env.example .env.local
-npm install
-npm run dev                # http://localhost:3000
-```
-
-Tests use a separate `gatepass_test` database:
+### With Docker (recommended)
 
 ```sh
-cd api && php artisan test
+cp infra/.env.example infra/.env   # fill in secrets; see docs/DEPLOY.md
+docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
 ```
 
-Web unit tests (offline decisions, IndexedDB store, and a ticket signed by the PHP API verifying in browser code):
+### Without Docker
+
+Needs PHP 8.4 (pdo_pgsql, redis, sodium), Composer, Node 24, PostgreSQL 17 and Redis.
 
 ```sh
-cd web && npm test
+cd api && cp .env.example .env && composer install && php artisan key:generate
+php artisan migrate --seed      # demo event at /e/lagos-tech-fest-demo
+php artisan serve               # :8000
+php artisan queue:work          # emails, refunds, live updates
+php artisan schedule:work       # hold expiry, payment reconciliation
+php artisan reverb:start        # live dashboard websocket
+
+cd web && cp .env.example .env.local && npm install && npm run dev   # :3000
 ```
 
-The `Concurrency` suite starts real parallel PHP processes to prove checkout never oversells (see [ADR 0002](docs/adr/0002-inventory-reservations.md)). Run it alone with `php artisan test --testsuite=Concurrency`.
+For payments, put a Paystack **test** key in `api/.env` (`PAYSTACK_SECRET_KEY=sk_test_...`); the API refuses live keys outside production.
 
-Background work runs on the queue and the scheduler (expired holds, payment reconciliation, refunds, emails). Locally, keep both running:
+## Tests
 
 ```sh
-cd api && php artisan schedule:work
-cd api && php artisan queue:work
-cd api && php artisan reverb:start   # live dashboard websocket
+cd api && php artisan test                          # 130+ tests, needs Postgres (gatepass_test)
+cd api && php artisan test --testsuite=Concurrency  # the parallel-process races only
+cd web && npm test                                  # offline logic, IndexedDB store, signatures
 ```
 
-The organiser dashboard is at `/dashboard` (sign up at `/register`). Security controls and open items are listed in [docs/SECURITY.md](docs/SECURITY.md).
+CI runs both suites, dependency audits, lint, the production web build and both Docker image builds on every push.
 
-### Paystack
+## Status
 
-Put a **test** secret key in `api/.env` (`PAYSTACK_SECRET_KEY=sk_test_...`). The API refuses live keys outside production. For webhooks on your machine, expose the API with a tunnel (for example `ngrok http 8000`) and set the webhook URL in the Paystack dashboard to `https://<tunnel>/api/v1/webhooks/paystack`. Without webhooks, payments still confirm when the buyer returns and through reconciliation. See [ADR 0003](docs/adr/0003-payment-confirmation.md) for how payments are confirmed exactly once.
-
-## API so far (v1)
-
-| Method | Path | Auth | Notes |
-|---|---|---|---|
-| POST | `/api/v1/auth/register` | none | 10 per hour per IP |
-| POST | `/api/v1/auth/login` | none | 5/min per account+IP, 30/hour per account, 30/min per IP |
-| POST | `/api/v1/auth/logout` | Bearer | revokes the current token |
-| GET | `/api/v1/me` | Bearer | current user |
-| GET | `/api/v1/events` | none | published upcoming events, 60/min per IP |
-| GET | `/api/v1/events/{slug}` | none | published or cancelled event with ticket availability |
-| GET, POST | `/api/v1/organiser/events` | Bearer | events you own or staff; create a draft |
-| GET, PATCH, DELETE | `/api/v1/organiser/events/{id}` | Bearer | delete only drafts with no sales |
-| POST | `/api/v1/organiser/events/{id}/publish` | Bearer | needs at least one ticket type |
-| POST | `/api/v1/organiser/events/{id}/cancel` | Bearer | owner only |
-| POST, PATCH, DELETE | `/api/v1/organiser/events/{id}/ticket-types[/{ticketTypeId}]` | Bearer | capacity never below sold + reserved |
-| GET, DELETE | `/api/v1/organiser/events/{id}/staff[/{userId}]` | Bearer | list (owner, manager); remove (owner) |
-| POST | `/api/v1/events/{slug}/orders` | none | needs `Idempotency-Key`; holds tickets for 15 min; 10/min per IP, 5/min per email |
-| GET | `/api/v1/orders/{id}` | `X-Order-Token` | buyer views their order; wrong token is a 404 |
-| POST | `/api/v1/orders/{id}/cancel` | `X-Order-Token` | releases the hold |
-| POST | `/api/v1/orders/{id}/pay` | `X-Order-Token` | returns the Paystack checkout URL (or confirms a free order) |
-| POST | `/api/v1/orders/{id}/verify` | `X-Order-Token` | asks Paystack and issues tickets if paid |
-| POST | `/api/v1/webhooks/paystack` | HMAC signature | `charge.success`, `refund.processed`, `refund.failed` |
-| GET, POST | `/api/v1/organiser/events/{id}/invitations` | Bearer (full) | list (owner, manager); invite by email (owner, 30/hour) |
-| DELETE | `/api/v1/organiser/events/{id}/invitations/{invitationId}` | Bearer (full) | revoke (owner) |
-| POST | `/api/v1/invitations/accept` | Bearer (full) | only for the invited email; single use |
-| POST | `/api/v1/scanner/events/{id}/devices` | Bearer (full) | staff get a scan-only device token for one event |
-| GET | `/api/v1/scanner/me` | device token | device, event and live admitted count |
-| POST | `/api/v1/scanner/scan` | device token | `admitted`, `already_used`, `invalid`, `wrong_event`, `void`, `event_cancelled` |
-| GET | `/api/v1/scanner/manifest[?since=]` | device token | ticket list for offline use (full, or changes since a cursor) |
-| POST | `/api/v1/scanner/sync` | device token | uploads up to 200 offline scans; idempotent; reports `conflict` for double entry |
-| GET | `/api/v1/organiser/events/{id}/scan-conflicts` | Bearer (full) | tickets admitted twice (owner, manager) |
-| POST | `/api/v1/auth/email/send-code`, `/api/v1/auth/email/verify` | Bearer | 6-digit email code; required before organiser actions |
-| GET | `/api/v1/organiser/events/{id}/stats` | Bearer (full) | sales, revenue, admissions per minute (owner, manager) |
-| GET | `/api/v1/organiser/events/{id}/orders` | Bearer (full) | paginated, searchable (owner, manager) |
-| POST | `/api/v1/scanner/sign-out` | device token | revokes this device |
-
-Tokens are Sanctum personal access tokens that expire after 7 days (`SANCTUM_TOKEN_EXPIRATION_MINUTES`).
-
-### Roles
-
-| Action | Owner | Manager | Scanner | Anyone else |
-|---|---|---|---|---|
-| View event in organiser API | yes | yes | yes | 404 |
-| Edit event and ticket types, publish | yes | yes | no | 404 |
-| Cancel, delete, remove staff | yes | no | no | 404 |
-
-### Local demo data
-
-`php artisan migrate:fresh --seed` creates a published demo event at `/e/lagos-tech-fest-demo` and prints a one-off random password for `organiser@gatepass.test`.
-
-## Known risks and open items
-
-- The web server forwards each buyer's IP in `X-Forwarded-For`, and the API trusts that header only from hosts in `TRUSTED_PROXIES` (defaults to localhost). Set it to the web server's address in production.
-- Bots can hold stock without paying, within the rate limits and two open holds per email. Add a CAPTCHA or queue if this is abused.
-- There is no organiser UI for sending invitations yet (M6); use the API. Staff sign in at `/login` and scan at `/scan`.
-- The scanner needs camera permission and HTTPS on real phones (browsers only allow the camera on secure origins). A paste box covers devices without a camera.
-- Registration reveals whether an email already has an account (the "email taken" error). Acceptable for organiser sign-up; revisit if buyer accounts are added.
+Milestones M0 to M7 are complete in code. Still to do by hand: deploy to the server, run the k6 test there and record the numbers, test camera and offline scanning on a real phone over HTTPS, and record the demo video. Known open items are listed at the end of [docs/SECURITY.md](docs/SECURITY.md).

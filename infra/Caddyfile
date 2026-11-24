@@ -1,0 +1,37 @@
+# Caddy gets and renews HTTPS certificates automatically.
+{
+	email {$ACME_EMAIL}
+}
+
+(security) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	encode zstd gzip
+}
+
+# Public site: buyers, organisers and the scanner app.
+{$WEB_DOMAIN} {
+	import security
+	reverse_proxy web:3000
+}
+
+# The API is private: the web server calls it over the internal network.
+# Only Paystack webhooks and the health check are reachable from outside.
+{$API_DOMAIN} {
+	import security
+	@public path /api/v1/webhooks/paystack /up
+	handle @public {
+		reverse_proxy api:8000
+	}
+	handle {
+		respond "Not found" 404
+	}
+}
+
+# Reverb websocket for the live dashboard.
+{$WS_DOMAIN} {
+	import security
+	reverse_proxy reverb:8080
+}

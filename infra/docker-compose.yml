@@ -1,0 +1,170 @@
+# Gatepass production stack on one machine.
+#
+#   cp infra/.env.example infra/.env   # fill in secrets and domains
+#   docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
+#
+# Only Caddy publishes ports. Postgres, Redis and the app containers are on a
+# private network. See docs/DEPLOY.md.
+
+name: gatepass
+
+x-api: &api
+  build:
+    context: ../api
+  image: gatepass-api:latest
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_URL: https://${API_DOMAIN}
+    WEB_URL: https://${WEB_DOMAIN}
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_DATABASE: gatepass
+    DB_USERNAME: gatepass
+    REDIS_HOST: redis
+    REDIS_CLIENT: phpredis
+    CACHE_STORE: redis
+    QUEUE_CONNECTION: redis
+    SESSION_DRIVER: redis
+    BROADCAST_CONNECTION: reverb
+    # The API publishes to Reverb over the private network.
+    REVERB_HOST: reverb
+    REVERB_PORT: "8080"
+    REVERB_SCHEME: http
+    REVERB_SERVER_HOST: 0.0.0.0
+    REVERB_SERVER_PORT: "8080"
+    REVERB_ALLOWED_ORIGINS: ${WEB_DOMAIN}
+    # Caddy and the web container are the only proxies allowed to set X-Forwarded-For.
+    TRUSTED_PROXIES: 172.30.0.0/24
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  networks: [internal]
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+      WS_DOMAIN: ${WS_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web, api, reverb]
+    networks: [internal]
+
+  web:
+    build:
+      context: ../web
+      args:
+        NEXT_PUBLIC_REVERB_APP_KEY: ${REVERB_APP_KEY}
+        NEXT_PUBLIC_REVERB_HOST: ${WS_DOMAIN}
+        NEXT_PUBLIC_REVERB_PORT: "443"
+        NEXT_PUBLIC_REVERB_SCHEME: https
+    image: gatepass-web:latest
+    restart: unless-stopped
+    environment:
+      GATEPASS_API_URL: http://api:8000/api/v1
+    depends_on: [api]
+    networks: [internal]
+
+  api:
+    <<: *api
+    command: ["web"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  migrate:
+    <<: *api
+    command: ["migrate"]
+    restart: "no"
+
+  queue:
+    <<: *api
+    command: ["queue"]
+    healthcheck:
+      disable: true
+
+  scheduler:
+    <<: *api
+    command: ["scheduler"]
+    healthcheck:
+      disable: true
+
+  reverb:
+    <<: *api
+    command: ["reverb"]
+    healthcheck:
+      disable: true
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gatepass
+      POSTGRES_USER: gatepass
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gatepass -d gatepass"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [internal]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$REDIS_PASSWORD\" ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks: [internal]
+
+  # Load test (not started by default):
+  #   docker compose ... --profile loadtest run --rm k6
+  k6:
+    image: grafana/k6:1.3.0
+    profiles: [loadtest]
+    volumes:
+      - ./load:/scripts:ro
+    environment:
+      BASE_URL: http://api:8000
+      SLUG: ${LOAD_TEST_SLUG:-}
+      TICKET_TYPE_ID: ${LOAD_TEST_TICKET_TYPE_ID:-}
+      BUYERS: ${LOAD_TEST_BUYERS:-500}
+    command: ["run", "/scripts/oversell.js"]
+    networks: [internal]
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:

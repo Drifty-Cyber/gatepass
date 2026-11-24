@@ -95,4 +95,4 @@ Before doors open, each device downloads the event's ticket manifest into Indexe
 - [x] M4: signed QR codes, staff invitations, scanner devices, online scanning
 - [x] M5: offline scanner PWA, sync, conflict reporting
 - [x] M6: organiser dashboard with live Reverb counter, email verification, security hardening
-- [ ] M7: AWS deploy, README with architecture diagram, ADRs, load-test results, demo video
+- [x] M7: Docker stack, deploy guide, k6 load test, CI image builds, README with architecture diagram, demo script (still manual: deploy, run k6 on the server, record the video)

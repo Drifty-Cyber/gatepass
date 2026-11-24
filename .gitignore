@@ -3,3 +3,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.log
+
+# Server secrets for the Docker stack
+infra/.env
