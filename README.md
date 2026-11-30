@@ -58,7 +58,7 @@ Laravel 13 (PHP 8.4), PostgreSQL 17, Redis, Laravel Reverb, Sanctum · Next.js 1
 |---|---|
 | `api/` | Laravel API, jobs, scheduler, tests (`tests/Concurrency` runs real parallel processes) |
 | `web/` | Next.js app: public pages, checkout, dashboard, scanner PWA |
-| `infra/` | Docker Compose stack, Caddyfile, k6 load test |
+| `infra/` | Docker Compose stack, Caddyfile, k6 load test, `render/` single-container image for the free demo |
 | `docs/` | ADRs, [API reference](docs/API.md), [security](docs/SECURITY.md), [deploy guide](docs/DEPLOY.md), [demo script](docs/DEMO.md) |
 | `PLAN.md` | Original plan and milestones |
 
@@ -70,6 +70,10 @@ Laravel 13 (PHP 8.4), PostgreSQL 17, Redis, Laravel Reverb, Sanctum · Next.js 1
 cp infra/.env.example infra/.env   # fill in secrets; see docs/DEPLOY.md
 docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
 ```
+
+### Free demo (Render + Vercel)
+
+The API runs as one free Render service and the web app on Vercel; see [docs/deploy-render-vercel.md](docs/deploy-render-vercel.md). The free API sleeps when idle, so **the first page load after a quiet spell can take about a minute** while it wakes up. On the demo, emails go to the server log and checkout stays unavailable until Paystack test keys are added.
 
 ### Without Docker
 

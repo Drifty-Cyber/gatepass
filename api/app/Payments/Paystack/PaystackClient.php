@@ -25,6 +25,20 @@ class PaystackClient
     }
 
     /**
+     * False when no usable key is set (for example a demo deploy without
+     * Paystack keys). Paid checkout is then refused up front instead of
+     * holding seats for an order that can never be paid.
+     */
+    public function isConfigured(): bool
+    {
+        if (! $this->secretKey) {
+            return false;
+        }
+
+        return $this->production || str_starts_with($this->secretKey, 'sk_test_');
+    }
+
+    /**
      * Starts a hosted checkout and returns the URL to send the buyer to.
      *
      * @param  array<string, scalar>  $metadata

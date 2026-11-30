@@ -49,6 +49,10 @@ class StartPayment
             return null;
         }
 
+        if (! $this->paystack->isConfigured()) {
+            throw new CheckoutException('Checkout is unavailable right now: online payments are not set up for this site.', 'payments_unavailable', 503);
+        }
+
         $claimed = Payment::insertOrIgnore([
             'order_id' => $order->id,
             'provider' => 'paystack',

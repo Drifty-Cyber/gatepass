@@ -81,6 +81,15 @@ jobs:
           tags: gatepass-api:ci
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
+      - name: Build Render single-container image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/render/Dockerfile
+          push: false
+          tags: gatepass-render:ci
+          cache-from: type=gha,scope=render
+          cache-to: type=gha,mode=max,scope=render
       - name: Build web image
         uses: docker/build-push-action@v6
         with:

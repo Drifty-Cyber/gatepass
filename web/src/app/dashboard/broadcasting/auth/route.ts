@@ -28,6 +28,9 @@ export async function POST(request: NextRequest) {
 
   // GATEPASS_API_URL ends in /api/v1; channel auth lives at /api/broadcasting/auth.
   const apiRoot = (process.env.GATEPASS_API_URL ?? "").replace(/\/+$/, "").replace(/\/v1$/, "");
+  if (!apiRoot) {
+    return NextResponse.json({ message: "Live updates are not configured." }, { status: 503 });
+  }
   const response = await fetch(`${apiRoot}/broadcasting/auth`, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${token}` },

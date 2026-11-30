@@ -22,13 +22,15 @@ type Props = {
   currency: string;
   timeZone: string;
   canBuy: boolean;
+  /** False when the site has no payment keys: paid tickets cannot be checked out. */
+  paymentsAvailable: boolean;
 };
 
 function newKey(): string {
   return crypto.randomUUID();
 }
 
-export function CheckoutForm({ action, tickets, currency, timeZone, canBuy }: Props) {
+export function CheckoutForm({ action, tickets, currency, timeZone, canBuy, paymentsAvailable }: Props) {
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   // One key per checkout attempt. Kept across network retries so the API
   // can recognise a repeat, replaced once the API has answered.
@@ -72,6 +74,7 @@ export function CheckoutForm({ action, tickets, currency, timeZone, canBuy }: Pr
     [tickets, quantities],
   );
   const count = Object.values(quantities).reduce((a, b) => a + b, 0);
+  const paymentBlocked = !paymentsAvailable && total > 0;
   const errors = state.status === "error" ? state.fieldErrors ?? {} : {};
 
   // Submitting through onSubmit instead of the form's action prop stops
@@ -145,12 +148,24 @@ export function CheckoutForm({ action, tickets, currency, timeZone, canBuy }: Pr
             </p>
           )}
 
+          {!paymentsAvailable && (
+            <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+              Checkout is unavailable: online payments are not set up on this site yet. Free tickets can still be claimed.
+            </p>
+          )}
+
           <button
             type="submit"
-            disabled={pending || count === 0}
+            disabled={pending || count === 0 || paymentBlocked}
             className="h-12 rounded-lg bg-neutral-900 px-6 font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-neutral-900"
           >
-            {pending ? "Holding your tickets..." : count === 0 ? "Choose tickets" : `Hold ${count} ticket${count > 1 ? "s" : ""} · ${formatPrice(total, currency)}`}
+            {pending
+              ? "Holding your tickets..."
+              : count === 0
+                ? "Choose tickets"
+                : paymentBlocked
+                  ? "Checkout unavailable"
+                  : `Hold ${count} ticket${count > 1 ? "s" : ""} · ${formatPrice(total, currency)}`}
           </button>
           <p className="text-sm text-neutral-500">Tickets are held for 15 minutes while you pay.</p>
         </section>

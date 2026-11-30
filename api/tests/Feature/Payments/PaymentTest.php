@@ -171,7 +171,41 @@ describe('starting a payment', function () {
         Http::fake();
 
         $this->withHeader('X-Order-Token', $order->access_token)
-            ->postJson("/api/v1/orders/{$order->id}/pay")->assertStatus(502);
+            ->postJson("/api/v1/orders/{$order->id}/pay")
+            ->assertStatus(503)->assertJsonPath('code', 'payments_unavailable');
+        Http::assertNothingSent();
+    });
+
+    it('says checkout is unavailable without a key, and holds no seats for paid tickets', function () {
+        config(['services.paystack.secret_key' => null]);
+        app()->forgetInstance(PaystackClient::class);
+        Http::fake();
+        $event = Event::factory()->published()->create();
+        $paid = TicketType::factory()->for($event)->create(['price_kobo' => 500000, 'capacity' => 5]);
+        $free = TicketType::factory()->for($event)->create(['price_kobo' => 0, 'capacity' => 5]);
+
+        $this->getJson("/api/v1/events/{$event->slug}")->assertOk()->assertJsonPath('data.payments_available', false);
+
+        $order = fn (int $typeId) => $this->withHeader('Idempotency-Key', Str::random(32))
+            ->postJson("/api/v1/events/{$event->slug}/orders", [
+                'buyer_name' => 'Ada', 'buyer_email' => 'ada@example.com',
+                'items' => [['ticket_type_id' => $typeId, 'quantity' => 1]],
+            ]);
+
+        $order($paid->id)->assertStatus(503)->assertJsonPath('code', 'payments_unavailable');
+        expect($paid->fresh()->reserved)->toBe(0);
+
+        // Free tickets do not need Paystack.
+        $order($free->id)->assertCreated();
+        Http::assertNothingSent();
+    });
+
+    it('skips reconciliation without a key', function () {
+        config(['services.paystack.secret_key' => null]);
+        app()->forgetInstance(PaystackClient::class);
+        Http::fake();
+
+        $this->artisan('gatepass:reconcile-payments')->assertSuccessful();
         Http::assertNothingSent();
     });
 });

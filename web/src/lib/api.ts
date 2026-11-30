@@ -28,6 +28,8 @@ export type PublicEvent = {
   status: "published" | "cancelled";
   organiser_name: string;
   ticket_types: PublicTicketType[];
+  /** False when the API has no payment keys (for example the free demo deploy). */
+  payments_available?: boolean;
 };
 
 export type OrderStatus =

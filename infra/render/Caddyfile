@@ -1,0 +1,25 @@
+# FrankenPHP (Caddy) for the single Render container. Render terminates TLS
+# and forwards everything to $PORT, the service's only public port.
+{
+	auto_https off
+	admin off
+	frankenphp {
+		num_threads {$FRANKENPHP_THREADS:3}
+	}
+}
+
+:{$PORT:10000} {
+	encode zstd gzip
+
+	# Reverb websocket connections (Pusher protocol: /app/<key>). Reverb's
+	# HTTP publish API (/apps/...) is used only from inside the container,
+	# so it is not routed here.
+	handle /app/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	handle {
+		root * /app/public
+		php_server
+	}
+}

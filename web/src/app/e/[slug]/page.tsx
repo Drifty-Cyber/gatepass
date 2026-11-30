@@ -75,6 +75,7 @@ async function EventDetails({ params }: Pick<PageProps<"/e/[slug]">, "params">) 
         currency={event.currency}
         timeZone={event.timezone}
         canBuy={event.status === "published"}
+        paymentsAvailable={event.payments_available !== false}
       />
     </article>
   );

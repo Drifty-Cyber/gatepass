@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Public;
 
 use App\Models\Event;
+use App\Payments\Paystack\PaystackClient;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -31,6 +32,8 @@ class EventResource extends JsonResource
             'status' => $this->status->value,
             'organiser_name' => $this->organiser->name,
             'ticket_types' => TicketTypeResource::collection($this->whenLoaded('ticketTypes')),
+            // False on a deploy without Paystack keys: the page says paid checkout is unavailable.
+            'payments_available' => app(PaystackClient::class)->isConfigured(),
         ];
     }
 }

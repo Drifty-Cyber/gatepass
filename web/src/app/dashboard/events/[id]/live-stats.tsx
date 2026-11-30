@@ -33,17 +33,20 @@ export function LiveStats({ eventId, initial, capacity }: { eventId: number; ini
 
     let disconnect: (() => void) | undefined;
     const key = process.env.NEXT_PUBLIC_REVERB_APP_KEY;
+    const wsHost = process.env.NEXT_PUBLIC_REVERB_HOST;
 
-    if (key) {
+    // Without a configured websocket the counter still updates by polling.
+    if (key && wsHost) {
       void (async () => {
         const [{ default: Echo }, { default: Pusher }] = await Promise.all([import("laravel-echo"), import("pusher-js")]);
-        const scheme = process.env.NEXT_PUBLIC_REVERB_SCHEME ?? "http";
+        const scheme = process.env.NEXT_PUBLIC_REVERB_SCHEME === "https" ? "https" : "http";
+        const port = Number(process.env.NEXT_PUBLIC_REVERB_PORT || (scheme === "https" ? 443 : 80));
         const echo = new Echo<"reverb">({
           broadcaster: "reverb",
           key,
-          wsHost: process.env.NEXT_PUBLIC_REVERB_HOST ?? window.location.hostname,
-          wsPort: Number(process.env.NEXT_PUBLIC_REVERB_PORT ?? 8080),
-          wssPort: Number(process.env.NEXT_PUBLIC_REVERB_PORT ?? 443),
+          wsHost,
+          wsPort: port,
+          wssPort: port,
           forceTLS: scheme === "https",
           enabledTransports: ["ws", "wss"],
           Pusher,

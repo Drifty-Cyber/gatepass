@@ -7,6 +7,7 @@ use App\Enums\PaymentStatus;
 use App\Jobs\ProcessRefund;
 use App\Models\Payment;
 use App\Models\Refund;
+use App\Payments\Paystack\PaystackClient;
 use App\Payments\Paystack\PaystackException;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -26,8 +27,14 @@ class ReconcilePayments extends Command
     /** Paystack sessions do not live this long; after it, stop asking. */
     private const GIVE_UP_AFTER_HOURS = 48;
 
-    public function handle(VerifyPayment $verify): int
+    public function handle(VerifyPayment $verify, PaystackClient $paystack): int
     {
+        if (! $paystack->isConfigured()) {
+            $this->info('Paystack is not configured; nothing to reconcile.');
+
+            return self::SUCCESS;
+        }
+
         $checked = 0;
         $failures = 0;
 

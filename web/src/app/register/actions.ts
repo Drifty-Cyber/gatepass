@@ -12,7 +12,11 @@ export async function registerAccount(_prev: RegisterState, formData: FormData):
   const password = String(formData.get("password") ?? "").slice(0, 128);
 
   const clientIp = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || null;
-  const response = await fetch(`${process.env.GATEPASS_API_URL?.replace(/\/+$/, "")}/auth/register`, {
+  const apiUrl = process.env.GATEPASS_API_URL?.replace(/\/+$/, "");
+  if (!apiUrl) {
+    throw new Error("GATEPASS_API_URL is not set");
+  }
+  const response = await fetch(`${apiUrl}/auth/register`, {
     method: "POST",
     headers: {
       Accept: "application/json",

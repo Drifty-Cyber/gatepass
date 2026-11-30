@@ -30,6 +30,8 @@
         <env name="DB_DATABASE" value="gatepass_test"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
+        <!-- Placeholder test key so paid checkout is enabled; Paystack calls are faked. -->
+        <env name="PAYSTACK_SECRET_KEY" value="sk_test_phpunit_placeholder"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
