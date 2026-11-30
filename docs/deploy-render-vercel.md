@@ -112,12 +112,27 @@ Nothing defaults to localhost in a production build:
 
 `NEXT_PUBLIC_*` values, and the CSP `connect-src` built from them, are baked in at build time, so **redeploy Vercel after changing them**.
 
-## Order of work
+## Order of work (in the dashboards)
 
-1. Create the Render service from the Blueprint. Leave the "after deploy" values blank or as placeholders.
-2. Create the Vercel project with `GATEPASS_API_URL` and `NEXT_PUBLIC_REVERB_*` pointing at the Render URL.
-3. Copy the Vercel domain into Render's `WEB_URL`, `REVERB_ALLOWED_ORIGINS` and `SANCTUM_STATEFUL_DOMAINS`, then redeploy Render, because config is cached at start.
-4. Check that `https://<render-service>.onrender.com/up` returns 200 and that the Vercel home page loads.
+There's no Blueprint file in the repository, so everything below is done by hand in the Render and Vercel dashboards.
+
+1. **Render: database and Key Value.** Use the existing shared free Postgres and Key Value instances in Frankfurt, or create them there. Copy each one's **internal** connection URL.
+2. **Render: web service.** Choose New > Web Service, connect `Drifty-Cyber/gatepass`, branch `main`, and fill in the settings from the table above:
+   - Runtime: Docker
+   - Dockerfile path: `./infra/render/Dockerfile`
+   - Docker build context: `.`
+   - Region: Frankfurt
+   - Plan: Free
+   - Health check path: `/up`
+3. **Render: environment.** Add the variables from the Render table:
+   - Paste the two internal URLs as `DATABASE_URL` and `REDIS_URL`.
+   - Generate values for `APP_KEY` and `REVERB_APP_SECRET`: the dashboard's "Generate" button works, or use `openssl rand -base64 32`.
+   - Set `REVERB_APP_KEY` with `openssl rand -hex 16`.
+   - Put placeholders in the "after deploy" values for now.
+4. **Render: deploy.** Wait for the deploy to finish (the first one takes several minutes), then check that `https://<render-service>.onrender.com/up` returns 200.
+5. **Vercel.** Import the same repository with Root Directory `web`. Add the Vercel variables, pointing at the Render URL, then deploy.
+6. **Connect them.** Put the Vercel domain into Render's `WEB_URL`, `REVERB_ALLOWED_ORIGINS` and `SANCTUM_STATEFUL_DOMAINS`, and set `APP_URL` to the Render URL. Save and redeploy Render, because config is cached at start.
+7. **Check.** Open an event page on Vercel and then the organiser dashboard. The "Live" indicator shows when the websocket connects.
 
 ## Behaviour on the free plan
 
