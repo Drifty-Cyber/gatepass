@@ -1,84 +1,10 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 
-export type SalesState = "on_sale" | "not_started" | "ended" | "sold_out" | "cancelled";
+import type { ApiError, Order, PublicEvent, StaffEvent } from "@/lib/types";
+import { SLUG_PATTERN, UUID_PATTERN } from "@/lib/types";
 
-export type PublicTicketType = {
-  id: number;
-  name: string;
-  description: string | null;
-  price_kobo: number;
-  sales_state: SalesState;
-  remaining: number | null;
-  max_per_order: number;
-  sales_starts_at: string | null;
-  sales_ends_at: string | null;
-};
-
-export type PublicEvent = {
-  slug: string;
-  title: string;
-  description: string | null;
-  venue_name: string;
-  venue_address: string | null;
-  starts_at: string;
-  ends_at: string;
-  timezone: string;
-  currency: string;
-  status: "published" | "cancelled";
-  organiser_name: string;
-  ticket_types: PublicTicketType[];
-  /** False when the API has no payment keys (for example the free demo deploy). */
-  payments_available?: boolean;
-};
-
-export type OrderStatus =
-  | "pending"
-  | "paid"
-  | "expired"
-  | "cancelled"
-  | "failed"
-  | "refund_pending"
-  | "refunded"
-  | "needs_review";
-
-export type Order = {
-  id: string;
-  reference: string;
-  status: OrderStatus;
-  buyer_name: string;
-  buyer_email: string;
-  total_kobo: number;
-  currency: string;
-  expires_at: string;
-  created_at: string;
-  event: { slug: string; title: string; venue_name: string; starts_at: string; timezone: string };
-  items: { ticket_type_id: number; name: string; quantity: number; unit_price_kobo: number }[];
-  payment_status: "initializing" | "initialized" | "success" | "failed" | "abandoned" | null;
-  tickets: { id: string; ticket_type: string; status: "valid" | "used" | "void"; qr_payload: string | null }[];
-  access_token?: string;
-};
-
-/** Only Paystack's hosted checkout may receive our buyers. */
-export function isPaystackCheckoutUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" && ["checkout.paystack.com", "paystack.com"].includes(parsed.hostname);
-  } catch {
-    return false;
-  }
-}
-
-export type ApiError = {
-  status: number;
-  message: string;
-  code?: string;
-  details?: Record<string, unknown>;
-  fieldErrors?: Record<string, string[]>;
-};
-
-export const SLUG_PATTERN = /^[a-z0-9-]{1,80}$/;
-export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export * from "@/lib/types";
 
 function apiBaseUrl(): string {
   const url = process.env.GATEPASS_API_URL;
@@ -250,25 +176,6 @@ export async function cancelOrder(id: string, token: string): Promise<{ ok: bool
 // Staff (session) and scanner (device) calls. Tokens live in httpOnly cookies
 // and are only ever handled on this server.
 // ---------------------------------------------------------------------------
-
-export type StaffEvent = {
-  id: number;
-  title: string;
-  venue_name: string;
-  starts_at: string;
-  ends_at: string;
-  timezone: string;
-  status: "draft" | "published" | "cancelled";
-  my_role: "owner" | "manager" | "scanner" | null;
-};
-
-export type ScanResult = {
-  result: "admitted" | "already_used" | "invalid" | "wrong_event" | "void" | "event_cancelled";
-  message: string;
-  ticket: { type: string; holder: string } | null;
-  used_at: string | null;
-  used_by: string | null;
-};
 
 async function authedFetch(path: string, token: string, init: RequestInit = {}): Promise<Response> {
   return fetch(`${apiBaseUrl()}${path}`, {

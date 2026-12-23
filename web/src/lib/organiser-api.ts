@@ -1,5 +1,7 @@
 import "server-only";
-import type { ApiError } from "@/lib/api";
+import type { ApiError } from "@/lib/types";
+
+export type { ConflictRow, DashboardEvent, EventStats, InvitationRow, Me, OrderRow, StaffRow } from "@/lib/types";
 
 /**
  * Calls the API as the signed-in organiser. The session token comes from the
@@ -45,74 +47,6 @@ export async function call<T>(token: string, method: "GET" | "POST" | "PATCH" | 
 
   return { ok: true, data: json as T };
 }
-
-export type Me = { id: number; name: string; email: string; email_verified: boolean };
-
-export type DashboardEvent = {
-  id: number;
-  slug: string;
-  title: string;
-  description: string | null;
-  venue_name: string;
-  venue_address: string | null;
-  starts_at: string;
-  ends_at: string;
-  timezone: string;
-  currency: string;
-  status: "draft" | "published" | "cancelled";
-  my_role: "owner" | "manager" | "scanner" | null;
-  ticket_types?: {
-    id: number;
-    name: string;
-    price_kobo: number;
-    capacity: number;
-    sold: number;
-    reserved: number;
-    remaining: number;
-    per_order_limit: number;
-  }[];
-};
-
-export type EventStats = {
-  totals: {
-    capacity: number;
-    sold: number;
-    reserved: number;
-    admitted: number;
-    revenue_kobo: number;
-    orders_paid: number;
-    orders_pending: number;
-    refunds: number;
-    needs_review: number;
-    scan_conflicts: number;
-  };
-  ticket_types: { id: number; name: string; capacity: number; sold: number; admitted: number; revenue_kobo: number }[];
-  admissions_per_minute: { minute: string; admitted: number }[];
-};
-
-export type OrderRow = {
-  id: string;
-  reference: string;
-  buyer_name: string;
-  buyer_email: string;
-  status: string;
-  total_kobo: number;
-  tickets: number;
-  created_at: string;
-};
-
-export type StaffRow = { user_id: number; name: string; email: string; role: string };
-export type InvitationRow = { id: number; email: string; role: string; expires_at: string };
-export type ConflictRow = {
-  ticket_id: string;
-  ticket_type: string | null;
-  order_reference: string | null;
-  holder: string | null;
-  first_admitted_at: string | null;
-  first_admitted_by: string | null;
-  second_admitted_at: string | null;
-  second_admitted_by: string;
-};
 
 export function firstError(error: ApiError): string {
   return Object.values(error.fieldErrors ?? {})[0]?.[0] ?? error.message;

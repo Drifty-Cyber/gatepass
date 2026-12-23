@@ -96,3 +96,14 @@ Before doors open, each device downloads the event's ticket manifest into Indexe
 - [x] M5: offline scanner PWA, sync, conflict reporting
 - [x] M6: organiser dashboard with live Reverb counter, email verification, security hardening
 - [x] M7: Docker stack, deploy guide, k6 load test, CI image builds, README with architecture diagram, demo script (still manual: deploy, run k6 on the server, record the video)
+
+## Migration: Laravel API into Next.js
+
+One Next.js deployable with Postgres on Supabase (ADR 0006). `api/` stays in place and working until the new backend has been reviewed.
+
+- [x] 0. ADR, foundation, schema, test harness on real Postgres
+- [ ] 1. Accounts, email codes, sessions, events, ticket types, staff and invitations
+- [ ] 2. Guest checkout, holds, expiry, race tests with separate processes
+- [ ] 3. Paystack: initialise, webhook, verify, reconciliation, refunds, reliable jobs
+- [ ] 4. Signed tickets, scanner online and offline, dashboard, live counter
+- [ ] 5. CI, Docker, README, deploy guide, independent review

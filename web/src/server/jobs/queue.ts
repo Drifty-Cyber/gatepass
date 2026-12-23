@@ -1,0 +1,95 @@
+import "server-only";
+import { after } from "next/server";
+import { db, type Db, T } from "@/server/db/client";
+import { sql } from "@/server/db/sql";
+
+export type JobType = "mail.code" | "mail.invitation" | "mail.tickets" | "webhook.paystack" | "refund.submit";
+
+/** Seconds to wait before each retry. One more try than there are waits. */
+const BACKOFF: Record<JobType, number[]> = {
+  "mail.code": [10, 60, 300],
+  "mail.invitation": [30, 120, 600, 1800],
+  "mail.tickets": [30, 120, 600, 1800],
+  "webhook.paystack": [10, 60, 300, 900],
+  "refund.submit": [30, 120, 600, 1800, 3600],
+};
+/** Longer than any job can take (Paystack calls stop after 15 seconds). */
+const LEASE_SECONDS = 120;
+
+/**
+ * Records work to do, in the caller's transaction: if the change commits the
+ * job exists, and if it rolls back the job never did. `uniqueKey` keeps at
+ * most one waiting job for the same thing.
+ */
+export async function enqueue(on: Db, type: JobType, payload: Record<string, unknown>, uniqueKey: string | null = null): Promise<void> {
+  await on.run(sql`
+    INSERT INTO ${T.jobs} (type, payload, unique_key) VALUES (${type}, ${JSON.stringify(payload)}::jsonb, ${uniqueKey})
+    ON CONFLICT (unique_key) WHERE status = 'queued' AND unique_key IS NOT NULL DO NOTHING`);
+}
+
+type JobRow = { id: number; type: JobType; payload: Record<string, unknown>; attempts: number };
+
+/**
+ * Takes due jobs one at a time until none is left or time runs out.
+ *
+ * SKIP LOCKED plus a lease means two runners never hold the same job. If a
+ * runner dies, the lease ends and another picks the job up, so every handler
+ * must be safe to run twice.
+ */
+export async function runDueJobs(options: { budgetMs?: number; max?: number } = {}): Promise<{ done: number; failed: number }> {
+  const { handlers } = await import("@/server/jobs/handlers");
+  const deadline = Date.now() + (options.budgetMs ?? 20_000);
+  const max = options.max ?? 200;
+  let done = 0;
+  let failed = 0;
+
+  while (done + failed < max && Date.now() < deadline) {
+    const job = await db.row<JobRow>(sql`
+      UPDATE ${T.jobs} SET attempts = attempts + 1, locked_until = now() + make_interval(secs => ${LEASE_SECONDS})
+      WHERE id = (
+        SELECT id FROM ${T.jobs}
+        WHERE status = 'queued' AND run_at <= now() AND (locked_until IS NULL OR locked_until < now())
+        ORDER BY run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id, type, payload, attempts`);
+    if (!job) break;
+
+    try {
+      await handlers[job.type](job.payload);
+      // `attempts` proves this runner still owns the job.
+      await db.run(sql`DELETE FROM ${T.jobs} WHERE id = ${job.id} AND attempts = ${job.attempts}`);
+      done++;
+    } catch (error) {
+      failed++;
+      await recordFailure(job, error);
+    }
+  }
+  return { done, failed };
+}
+
+async function recordFailure(job: JobRow, error: unknown): Promise<void> {
+  const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+  const wait = BACKOFF[job.type][job.attempts - 1];
+  const dead = wait === undefined;
+  await db.run(sql`
+    UPDATE ${T.jobs} SET
+      status = ${dead ? "dead" : "queued"}, locked_until = NULL, last_error = ${message},
+      run_at = now() + make_interval(secs => ${wait ?? 0})
+    WHERE id = ${job.id} AND attempts = ${job.attempts}`);
+  if (dead) console.error(`Job gave up after ${job.attempts} tries; needs a person.`, { id: job.id, type: job.type, error: message });
+  else console.warn("Job failed and will be retried.", { id: job.id, type: job.type, attempt: job.attempts, error: message });
+}
+
+/**
+ * Runs work once the response has been sent. It is only a head start: whatever
+ * it does not finish is still in the jobs table for the next cron call.
+ */
+export function afterResponse(fn: () => Promise<unknown>): void {
+  try {
+    after(() => fn().catch((error) => console.error("Work after the response failed:", error)));
+  } catch {
+    // Not inside a request (scripts and tests): cron or the caller does it.
+  }
+}
+
+export const runJobsAfterResponse = (): void => afterResponse(() => runDueJobs({ budgetMs: 10_000, max: 20 }));
