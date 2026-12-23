@@ -102,7 +102,7 @@ Before doors open, each device downloads the event's ticket manifest into Indexe
 One Next.js deployable with Postgres on Supabase (ADR 0006). `api/` stays in place and working until the new backend has been reviewed.
 
 - [x] 0. ADR, foundation, schema, test harness on real Postgres
-- [ ] 1. Accounts, email codes, sessions, events, ticket types, staff and invitations
+- [x] 1. Accounts, email codes, sessions, events, ticket types, staff and invitations
 - [ ] 2. Guest checkout, holds, expiry, race tests with separate processes
 - [ ] 3. Paystack: initialise, webhook, verify, reconciliation, refunds, reliable jobs
 - [ ] 4. Signed tickets, scanner online and offline, dashboard, live counter
