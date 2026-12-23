@@ -75,7 +75,7 @@ export async function broadcast(eventId: number): Promise<void> {
 }
 
 /** Only call this after checking that the person may see the event's figures. */
-export function liveToken(eventId: number, userId: number): { url: string; key: string; topic: string; event: string; token: string } | null {
+export function liveToken(eventId: number): { url: string; key: string; topic: string; event: string; token: string } | null {
   const settings = realtimeConfig();
   if (!settings) return null;
   const { kid, ...jwk } = settings.signingKey;
@@ -84,8 +84,9 @@ export function liveToken(eventId: number, userId: number): { url: string; key: 
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const unsigned = [
     encode({ alg: "ES256", typ: "JWT", kid }),
-    // gp_topic is what the database policy compares with the channel name.
-    encode({ role: "authenticated", aud: "authenticated", sub: `gatepass-user-${userId}`, gp_topic: topic, iat: now, exp: now + LIVE_TOKEN_SECONDS }),
+    // gp_topic is what the database policy compares with the channel name. There is
+    // no "sub": other apps in the project may read it as one of their own user ids.
+    encode({ role: "authenticated", aud: "authenticated", gp_topic: topic, iat: now, exp: now + LIVE_TOKEN_SECONDS }),
   ].join(".");
   const key = createPrivateKey({ key: jwk as never, format: "jwk" });
   const signature = sign("sha256", Buffer.from(unsigned), { key, dsaEncoding: "ieee-p1363" }).toString("base64url");
