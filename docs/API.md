@@ -1,3 +1,5 @@
+> This describes the original Laravel API in `api/`. The Next.js app has no public JSON API: it calls `web/src/server` directly, with the same rules and error codes ([ADR 0006](adr/0006-nextjs-backend-on-postgres.md)). Its only endpoints for outsiders are `POST /api/webhooks/paystack` (HMAC signature) and `/api/cron/tick` (bearer secret).
+
 # Gatepass API (v1)
 
 All routes are under `/api/v1`. JSON in, JSON out. Errors carry a stable `code` where the client needs to react (for example `sold_out`, `email_unverified`).

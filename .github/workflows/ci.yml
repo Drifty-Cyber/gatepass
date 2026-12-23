@@ -53,6 +53,19 @@ jobs:
     defaults:
       run:
         working-directory: web
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gatepass_next_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/gatepass_next_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,7 +76,9 @@ jobs:
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
+      - run: npx next typegen && npm run typecheck
       - run: npm test
+      # Proves the build needs no secrets.
       - run: npm run build
 
   docker:
@@ -96,9 +111,6 @@ jobs:
           context: web
           push: false
           tags: gatepass-web:ci
-          build-args: |
-            NEXT_PUBLIC_REVERB_APP_KEY=ci
-            NEXT_PUBLIC_REVERB_HOST=ws.example.com
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
       - name: Check the compose file

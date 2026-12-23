@@ -6,39 +6,33 @@ It is a small product with four hard problems in it, each solved deliberately an
 
 | Problem | How Gatepass handles it | Proof |
 |---|---|---|
-| **Overselling** when hundreds of buyers hit "buy" at once | One conditional `UPDATE` per ticket type, all-or-nothing orders, a database `CHECK` as backstop, 15-minute holds | 60 parallel processes for 20 seats never oversell; k6 script for 500 buyers vs 100 seats ([ADR 0002](docs/adr/0002-inventory-reservations.md)) |
+| **Overselling** when hundreds of buyers hit "buy" at once | One conditional `UPDATE` per ticket type, all-or-nothing orders, a database `CHECK` as backstop, 15-minute holds | 60 buyers racing from separate processes for 20 seats never oversell ([ADR 0002](docs/adr/0002-inventory-reservations.md)) |
 | **Money taken but no ticket** | Return page, signed webhook and a reconciliation job all feed one locked confirm step; Paystack verify is the only truth; late payments are re-checked or refunded | 15 processes confirming one payment issue tickets once ([ADR 0003](docs/adr/0003-payment-confirmation.md)) |
-| **Fake or duplicate tickets** | Ed25519-signed QR codes per event; admit is a single compare-and-set | 16 scans of one ticket from 4 gates admit once; a PHP-signed ticket verifies in browser code ([ADR 0004](docs/adr/0004-ticket-signing-and-scanning.md)) |
+| **Fake or duplicate tickets** | Ed25519-signed QR codes per event; admit is a single compare-and-set | 16 scans of one ticket from 4 gates admit once; server-signed tickets verify in browser code ([ADR 0004](docs/adr/0004-ticket-signing-and-scanning.md)) |
 | **Scanning with no signal** | Phones keep a delta-synced ticket list and the event public key, admit offline, upload idempotently; double entry is reported, not hidden | 8 offline phones syncing one ticket: 1 admit, 7 conflicts ([ADR 0005](docs/adr/0005-offline-scanning.md)) |
 
 ## Architecture
 
+One Next.js app holds the pages and the backend. Postgres does the hard parts, so every guarantee holds however many server instances run ([ADR 0006](docs/adr/0006-nextjs-backend-on-postgres.md)).
+
 ```mermaid
 flowchart LR
-  buyer([Buyer]) --> web
-  organiser([Organiser]) --> web
-  phone([Gate phone<br/>scanner PWA]) --> web
-  paystack([Paystack]) -- signed webhooks --> api
+  buyer([Buyer]) --> app
+  organiser([Organiser]) --> app
+  phone([Gate phone<br/>scanner PWA]) --> app
+  paystack([Paystack]) -- signed webhooks --> app
+  cron([Supabase Cron<br/>every minute]) -- bearer secret --> app
 
-  subgraph server [One server, Docker Compose]
-    caddy[Caddy<br/>HTTPS] --> web[Next.js 16<br/>pages + same-origin proxies]
-    caddy --> api
-    caddy --> reverb[Reverb<br/>websocket]
-    web -- bearer token from<br/>httpOnly cookie --> api[Laravel 13 API<br/>FrankenPHP]
-    api --> pg[(PostgreSQL 17)]
-    api --> redis[(Redis)]
-    queue[Queue worker<br/>emails, refunds, broadcasts] --> redis
-    queue --> reverb
-    scheduler[Scheduler<br/>hold expiry, reconciliation] --> pg
-  end
-
-  api -- verify, refund --> paystack
-  reverb -- live counts --> organiser
+  app[Next.js 16 on Vercel<br/>pages, server actions,<br/>webhook, cron] --> pg[(Postgres on Supabase<br/>orders, tickets, jobs,<br/>sessions, rate limits)]
+  app -- verify, refund --> paystack
+  app -- counts only --> realtime[Supabase Realtime<br/>private channels]
+  realtime -- live counter --> organiser
 ```
 
-- **API tokens never reach browser JavaScript.** The Next.js server keeps them in httpOnly cookies and calls the API itself ([ADR 0001](docs/adr/0001-api-token-auth.md)).
-- **The API is private.** Only Paystack webhooks and the health check are exposed through Caddy.
-- **Scanner phones** get a scan-only token per event, kept in a `SameSite=Strict` cookie, and work offline from IndexedDB.
+- **Tokens never reach browser JavaScript.** Sessions, orders and scanner devices each use their own httpOnly cookie.
+- **Reliable work without a queue server.** Emails, webhooks and refunds are rows in a jobs table, written in the same transaction as the change that needs them.
+- **The database is closed to browsers.** Its schema is not exposed through Supabase's Data API, browser roles have no grants, and row level security is on.
+- **Scanner phones** get a scan-only token per event and work offline from IndexedDB.
 
 ## Features
 
@@ -50,58 +44,51 @@ Security controls, with the test that proves each one, are in [docs/SECURITY.md]
 
 ## Stack
 
-Laravel 13 (PHP 8.4), PostgreSQL 17, Redis, Laravel Reverb, Sanctum · Next.js 16 (React 19, TypeScript, Tailwind) · Pest, Vitest, k6 · Docker Compose, Caddy, FrankenPHP · GitHub Actions.
+Next.js 16 (React 19, TypeScript, Tailwind), PostgreSQL 17, `pg`, Zod, Supabase Realtime and Cron · Vitest on real Postgres · Vercel, or Docker Compose with Caddy · GitHub Actions.
 
 ## Repository
 
 | Path | What |
 |---|---|
-| `api/` | Laravel API, jobs, scheduler, tests (`tests/Concurrency` runs real parallel processes) |
-| `web/` | Next.js app: public pages, checkout, dashboard, scanner PWA |
-| `infra/` | Docker Compose stack, Caddyfile, k6 load test, `render/` single-container image for the free demo |
-| `docs/` | ADRs, [API reference](docs/API.md), [security](docs/SECURITY.md), [deploy guide](docs/DEPLOY.md), [demo script](docs/DEMO.md) |
-| `PLAN.md` | Original plan and milestones |
+| `web/src/app` | Pages, server actions, webhook, cron and scanner routes |
+| `web/src/server` | The backend: accounts, events, checkout, payments, scanning, jobs |
+| `web/migrations`, `web/supabase` | Database schema, and the cron and Realtime setup for Supabase |
+| `web/tests` | Backend tests on real Postgres, including races between separate processes |
+| `infra/` | Docker Compose stack for one server |
+| `docs/` | ADRs, [security](docs/SECURITY.md), deploy guides, [demo script](docs/DEMO.md) |
+| `api/` | The original Laravel API, kept for reference. The app no longer uses it |
 
 ## Run it
 
-### With Docker (recommended)
+Needs Node 24 and PostgreSQL 17.
 
 ```sh
-cp infra/.env.example infra/.env   # fill in secrets; see docs/DEPLOY.md
-docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
+createdb gatepass_next
+cd web && npm install
+cp .env.example .env.local     # then add APP_KEY and CRON_SECRET from: npm run keys
+npm run db:migrate
+npm run db:seed                # demo event at /e/lagos-tech-fest-demo
+npm run dev -- --port 3104
 ```
 
-### Free demo (Render + Vercel)
-
-The API runs as one free Render service and the web app on Vercel; see [docs/deploy-render-vercel.md](docs/deploy-render-vercel.md). The free API sleeps when idle, so **the first page load after a quiet spell can take about a minute** while it wakes up. On the demo, emails go to the server log and checkout stays unavailable until Paystack test keys are added.
-
-### Without Docker
-
-Needs PHP 8.4 (pdo_pgsql, redis, sodium), Composer, Node 24, PostgreSQL 17 and Redis.
+Without SMTP settings, emails are written to `web/.mail`. For payments, add a Paystack **test** key; live keys are refused outside production. Locally nothing calls the cron endpoint, so run it by hand when you want holds to expire or jobs to retry:
 
 ```sh
-cd api && cp .env.example .env && composer install && php artisan key:generate
-php artisan migrate --seed      # demo event at /e/lagos-tech-fest-demo
-php artisan serve               # :8000
-php artisan queue:work          # emails, refunds, live updates
-php artisan schedule:work       # hold expiry, payment reconciliation
-php artisan reverb:start        # live dashboard websocket
-
-cd web && cp .env.example .env.local && npm install && npm run dev   # :3000
+curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3104/api/cron/tick
 ```
 
-For payments, put a Paystack **test** key in `api/.env` (`PAYSTACK_SECRET_KEY=sk_test_...`); the API refuses live keys outside production.
+To deploy, see [Vercel and Supabase](docs/deploy-vercel-supabase.md) or [one server with Docker](docs/DEPLOY.md).
 
 ## Tests
 
 ```sh
-cd api && php artisan test                          # 130+ tests, needs Postgres (gatepass_test)
-cd api && php artisan test --testsuite=Concurrency  # the parallel-process races only
-cd web && npm test                                  # offline logic, IndexedDB store, signatures
+createdb gatepass_next_test
+cd web && npm test             # everything; the backend tests need Postgres
+cd web && npm run test:unit    # offline scanning, IndexedDB and signature checks only
 ```
 
-CI runs both suites, dependency audits, lint, the production web build and both Docker image builds on every push.
+CI runs the suites for `web/` and `api/`, dependency audits, lint, type checks, the production build and the Docker image builds.
 
 ## Status
 
-Milestones M0 to M7 are complete in code. Still to do by hand: deploy to the server, run the k6 test there and record the numbers, test camera and offline scanning on a real phone over HTTPS, and record the demo video. Known open items are listed at the end of [docs/SECURITY.md](docs/SECURITY.md).
+Complete in code, not deployed yet. Still to do by hand: create the Supabase and Vercel projects, work through the [deploy checklist](docs/deploy-vercel-supabase.md#7-check-before-sharing-the-link), and test camera and offline scanning on a real phone. Known open items are at the end of [docs/SECURITY.md](docs/SECURITY.md).

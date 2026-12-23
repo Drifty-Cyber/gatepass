@@ -1,3 +1,5 @@
+> For the original Laravel API only. To deploy the current app, see [deploy-vercel-supabase.md](deploy-vercel-supabase.md).
+
 # Free demo deploy: Render (API) + Vercel (web)
 
 A zero-cost alternative to the single-VM stack in [DEPLOY.md](DEPLOY.md).

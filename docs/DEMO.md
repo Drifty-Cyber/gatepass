@@ -7,6 +7,6 @@ Record on the deployed site with a phone beside the laptop. Use Paystack test mo
 3. **Live dashboard (20s).** Back on the organiser dashboard: sold count and revenue updated without refreshing.
 4. **Gate, online (40s).** On the phone: `/scan`, set up "Gate A". Scan ticket 1: green "Admit". Scan it again: red "Already used at 19:42 by Gate A". The laptop's "Checked in" counter moves live.
 5. **Gate, offline (50s).** Airplane mode on. Scan ticket 2: green "Admit · Offline, will upload later", status bar shows "1 waiting to upload". Show a screenshot of an edited QR code being rejected offline ("Not valid"). Airplane mode off: queue uploads, dashboard updates.
-6. **The engineering (30s).** Show the GitHub Actions run (130 API tests, concurrency races, Docker builds) and the k6 result: 500 buyers, 100 seats, exactly 100 sold. Mention ADRs 0002 to 0005.
+6. **The engineering (30s).** Show the GitHub Actions run (backend tests on real Postgres, concurrency races, Docker builds). Mention ADRs 0002 to 0006.
 
 Keep the browser zoomed so text is readable at 1080p. No real personal data on screen.
