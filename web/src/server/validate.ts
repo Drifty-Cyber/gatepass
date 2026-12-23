@@ -21,6 +21,10 @@ export const line = (label: string, min: number, max: number) =>
     .max(max, `Use at most ${max} characters for ${label}.`)
     .refine((v) => !CONTROL.test(v), `Remove line breaks and special characters from ${label}.`);
 
+/** A person's name. It is printed in emails to addresses they typed, so no links. */
+export const personName = (label: string, min: number, max: number) =>
+  line(label, min, max).refine((v) => !/:\/\/|www\.|\//i.test(v), `Remove links from ${label}.`);
+
 export const email = z
   .string({ error: "Enter an email address." })
   .trim()

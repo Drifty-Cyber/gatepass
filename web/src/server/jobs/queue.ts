@@ -15,6 +15,8 @@ const BACKOFF: Record<JobType, number[]> = {
 };
 /** Longer than any job can take (Paystack calls stop after 15 seconds). */
 const LEASE_SECONDS = 120;
+/** More than any type's own tries: only a job that kills its runner gets here. */
+const MAX_CLAIMS = 8;
 
 /**
  * Records work to do, in the caller's transaction: if the change commits the
@@ -48,7 +50,7 @@ export async function runDueJobs(options: { budgetMs?: number; max?: number } = 
       UPDATE ${T.jobs} SET attempts = attempts + 1, locked_until = now() + make_interval(secs => ${LEASE_SECONDS})
       WHERE id = (
         SELECT id FROM ${T.jobs}
-        WHERE status = 'queued' AND run_at <= now() AND (locked_until IS NULL OR locked_until < now())
+        WHERE status = 'queued' AND run_at <= now() AND attempts < ${MAX_CLAIMS} AND (locked_until IS NULL OR locked_until < now())
         ORDER BY run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
       )
       RETURNING id, type, payload, attempts`);
@@ -67,9 +69,18 @@ export async function runDueJobs(options: { budgetMs?: number; max?: number } = 
   return { done, failed };
 }
 
+/** A job that ends its runner every time never reaches recordFailure. */
+export async function buryCrashedJobs(): Promise<number> {
+  const buried = await db.rows<{ id: number; type: string }>(sql`
+    UPDATE ${T.jobs} SET status = 'dead', locked_until = NULL, last_error = coalesce(last_error, 'The runner died every time.')
+    WHERE status = 'queued' AND attempts >= ${MAX_CLAIMS} AND (locked_until IS NULL OR locked_until < now()) RETURNING id, type`);
+  for (const job of buried) console.error("Job kept killing its runner; needs a person.", job);
+  return buried.length;
+}
+
 async function recordFailure(job: JobRow, error: unknown): Promise<void> {
   const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
-  const wait = BACKOFF[job.type][job.attempts - 1];
+  const wait = BACKOFF[job.type]?.[job.attempts - 1];
   const dead = wait === undefined;
   await db.run(sql`
     UPDATE ${T.jobs} SET

@@ -13,7 +13,7 @@ import { paymentsUnavailable, startPayment } from "@/server/payments/start";
 import { verifyPayment } from "@/server/payments/verify";
 import { limits, rateLimit } from "@/server/rate-limit";
 import { payloadsFor } from "@/server/scanning/signer";
-import { email, id, line, parse } from "@/server/validate";
+import { email, id, parse, personName } from "@/server/validate";
 
 /**
  * Everything a buyer can do with an order. Buyers have no account: the random
@@ -22,7 +22,7 @@ import { email, id, line, parse } from "@/server/validate";
  */
 
 const newOrder = z.object({
-  buyer_name: line("your name", 2, 120),
+  buyer_name: personName("your name", 2, 120),
   buyer_email: email,
   items: z
     .array(

@@ -44,7 +44,12 @@ export async function expireReservations(options: { limit?: number; eventId?: nu
   let released = 0;
   for (const { id } of due) {
     if (Date.now() > deadline) break;
-    if (await releaseReservation(id, "expired")) released++;
+    try {
+      if (await releaseReservation(id, "expired")) released++;
+    } catch (error) {
+      // One bad order must not keep every hold behind it.
+      console.error("Could not release a lapsed hold.", { order_id: id, error });
+    }
   }
   return released;
 }

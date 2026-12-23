@@ -2,7 +2,8 @@ import { connection } from "next/server";
 import { requireCronSecret, respond } from "@/server/http/respond";
 import { tick } from "@/server/jobs/tick";
 
-export const maxDuration = 60;
+/** Each step has its own time budget; this leaves room for a slow Paystack. */
+export const maxDuration = 300;
 
 async function run(request: Request) {
   await connection();

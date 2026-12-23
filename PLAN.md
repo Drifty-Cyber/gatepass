@@ -103,7 +103,7 @@ One Next.js deployable with Postgres on Supabase (ADR 0006). `api/` stays in pla
 
 - [x] 0. ADR, foundation, schema, test harness on real Postgres
 - [x] 1. Accounts, email codes, sessions, events, ticket types, staff and invitations
-- [ ] 2. Guest checkout, holds, expiry, race tests with separate processes
-- [ ] 3. Paystack: initialise, webhook, verify, reconciliation, refunds, reliable jobs
-- [ ] 4. Signed tickets, scanner online and offline, dashboard, live counter
+- [x] 2. Guest checkout, holds, expiry, race tests with separate processes
+- [x] 3. Paystack: initialise, webhook, verify, reconciliation, refunds, reliable jobs
+- [x] 4. Signed tickets, scanner online and offline, dashboard, live counter
 - [ ] 5. CI, Docker, README, deploy guide, independent review

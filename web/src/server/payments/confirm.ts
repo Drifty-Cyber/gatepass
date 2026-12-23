@@ -33,6 +33,8 @@ export async function confirmPayment(paymentId: number, orderId: string, paid: V
     const payment = await tx.row<PaymentRow>(sql`SELECT * FROM ${T.payments} WHERE id = ${paymentId} AND order_id = ${orderId} FOR UPDATE`);
     if (!payment) throw new Error(`Payment ${paymentId} does not belong to order ${orderId}.`);
 
+    // First, so a late webhook about a since refunded charge ("reversed") is not retried.
+    if (SETTLED.includes(order.status)) return "already_handled";
     if (paid.status !== "success") {
       if (paid.status === "failed" || paid.status === "reversed") {
         await tx.run(sql`
@@ -41,7 +43,6 @@ export async function confirmPayment(paymentId: number, orderId: string, paid: V
       }
       return "not_paid";
     }
-    if (SETTLED.includes(order.status)) return "already_handled";
 
     const wasHolding = order.status === "pending";
     await tx.run(sql`

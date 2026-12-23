@@ -84,9 +84,10 @@ export function liveToken(eventId: number): { url: string; key: string; topic: s
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const unsigned = [
     encode({ alg: "ES256", typ: "JWT", kid }),
-    // gp_topic is what the database policy compares with the channel name. There is
-    // no "sub": other apps in the project may read it as one of their own user ids.
-    encode({ role: "authenticated", aud: "authenticated", gp_topic: topic, iat: now, exp: now + LIVE_TOKEN_SECONDS }),
+    // gp_topic is what the database policy compares with the channel name. The role
+    // is "anon" because other apps may share the project: anyone can sign up here,
+    // so this token must not open more than the public key already does.
+    encode({ role: "anon", gp_topic: topic, iat: now, exp: now + LIVE_TOKEN_SECONDS }),
   ].join(".");
   const key = createPrivateKey({ key: jwk as never, format: "jwk" });
   const signature = sign("sha256", Buffer.from(unsigned), { key, dsaEncoding: "ieee-p1363" }).toString("base64url");

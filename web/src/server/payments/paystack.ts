@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { isPaystackCheckoutUrl } from "@/lib/types";
-import { config, isProduction } from "@/server/config";
+import { allowsLivePayments, config } from "@/server/config";
 import { safeEqual } from "@/server/crypto";
 
 export class PaystackError extends Error {
@@ -21,6 +21,8 @@ export type VerifiedTransaction = {
 };
 
 const TIMEOUT_MS = 15_000;
+const REFUNDS_PER_PAGE = 100;
+const MAX_REFUND_PAGES = 10;
 
 /**
  * False when no usable key is set. Paid checkout is then refused up front
@@ -28,7 +30,7 @@ const TIMEOUT_MS = 15_000;
  */
 export function paystackConfigured(): boolean {
   const { secretKey } = config.paystack();
-  return !!secretKey && (isProduction() || secretKey.startsWith("sk_test_"));
+  return !!secretKey && (allowsLivePayments() || secretKey.startsWith("sk_test_"));
 }
 
 /** Starts a hosted checkout and returns the URL to send the buyer to. */
@@ -65,7 +67,9 @@ export async function verifyTransaction(reference: string): Promise<VerifiedTran
     response = await send("GET", path);
   }
   const data = response.body.data;
-  if (response.status === 404 || (response.ok && (data === null || data === undefined))) return null;
+  // Paystack answers 400, not 404, for some unknown references.
+  const unknown = response.status === 404 || (response.status === 400 && /not found/i.test(String(response.body.message ?? "")));
+  if (unknown || (response.ok && (data === null || data === undefined))) return null;
   if (!response.ok || !response.body.status || typeof data !== "object") throw failure("verify", response);
 
   const paidAt = field(data, "paid_at");
@@ -89,6 +93,42 @@ export async function refundTransaction(reference: string, amountKobo: number): 
   if (!response.ok || !response.body.status) throw failure("refund", response);
   const id = field(response.body.data, "id");
   return id === undefined || id === null ? null : String(id).slice(0, 40);
+}
+
+export type ProviderRefund = { id: string | null; status: string };
+
+const asRefund = (data: unknown): ProviderRefund => {
+  const id = field(data, "id");
+  return { id: id === undefined || id === null ? null : String(id).slice(0, 40), status: String(field(data, "status") ?? "unknown").toLowerCase() };
+};
+
+/** The current state of one refund, or null when Paystack does not know it. */
+export async function fetchRefund(providerRefundId: string): Promise<ProviderRefund | null> {
+  const response = await send("GET", `/refund/${encodeURIComponent(providerRefundId)}`);
+  if (response.status === 404) return null;
+  if (!response.ok || !response.body.status) throw failure("refund lookup", response);
+  return asRefund(response.body.data);
+}
+
+/**
+ * A refund of this transaction that is under way or done, if there is one.
+ * Paystack documents no filter by transaction, so this reads the list since
+ * the given day. Throws rather than guess when it cannot see all of it.
+ */
+export async function findRefund(transaction: { reference: string; id: string | null }, since: Date): Promise<ProviderRefund | null> {
+  for (let page = 1; page <= MAX_REFUND_PAGES; page++) {
+    const response = await send("GET", `/refund?perPage=${REFUNDS_PER_PAGE}&page=${page}&from=${encodeURIComponent(since.toISOString())}`);
+    if (!response.ok || !response.body.status || !Array.isArray(response.body.data)) throw failure("refund list", response);
+    for (const item of response.body.data as unknown[]) {
+      const linked = field(item, "transaction");
+      const linkedId = linked && typeof linked === "object" ? field(linked, "id") : linked;
+      const linkedReference = field(item, "transaction_reference") ?? field(linked, "reference");
+      const same = linkedReference === transaction.reference || (transaction.id !== null && String(linkedId) === transaction.id);
+      if (same && asRefund(item).status !== "failed") return asRefund(item);
+    }
+    if (response.body.data.length < REFUNDS_PER_PAGE) return null;
+  }
+  throw new PaystackError("Too many refunds to check for an earlier one.");
 }
 
 /** Paystack signs the raw body with HMAC-SHA512 using the secret key. */

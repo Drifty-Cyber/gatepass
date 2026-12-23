@@ -12,8 +12,9 @@ import { paystackConfigured, PaystackError, verifyTransaction } from "@/server/p
 export async function verifyPayment(payment: Pick<PaymentRow, "id" | "order_id" | "reference" | "status">): Promise<ConfirmOutcome> {
   // No checkout URL was handed out yet, so nobody can have paid.
   if (payment.status === "initializing") return "not_paid";
-  const paid = await verifyTransaction(payment.reference);
+  // Before asking, so one that always errors goes to the back of the queue.
   await db.run(sql`UPDATE ${T.payments} SET last_checked_at = now() WHERE id = ${payment.id}`);
+  const paid = await verifyTransaction(payment.reference);
   return paid ? confirmPayment(payment.id, payment.order_id, paid) : "not_paid";
 }
 

@@ -7,7 +7,9 @@ import { AppError } from "@/server/errors";
 export type Limit = { name: string; key: string; max: number; seconds: number };
 
 /**
- * Counts one hit against each limit and refuses with 429 once any is over.
+ * Counts one hit against each limit in turn, and refuses with 429 at the first
+ * that is over. Stopping there matters: list limits on the caller first, so one
+ * caller's refused requests cannot use up a victim's account-wide allowance.
  *
  * The counters live in Postgres because serverless instances share nothing
  * else: a counter in memory would give every new instance a fresh allowance.
@@ -15,7 +17,6 @@ export type Limit = { name: string; key: string; max: number; seconds: number };
  * later still counts. Keys are HMACs: no emails or IPs are stored.
  */
 export async function rateLimit(...limits: Limit[]): Promise<void> {
-  let retryAfter = 0;
   for (const limit of limits) {
     const key = hmac("rate-limit", `${limit.name}|${limit.key}`);
     const row = await db.row<{ hits: number; wait: number }>(sql`
@@ -25,10 +26,9 @@ export async function rateLimit(...limits: Limit[]): Promise<void> {
         hits = CASE WHEN r.expires_at <= now() THEN 1 ELSE least(r.hits + 1, 1000000) END,
         expires_at = CASE WHEN r.expires_at <= now() THEN excluded.expires_at ELSE r.expires_at END
       RETURNING hits, ceil(extract(epoch FROM expires_at - now()))::int AS wait`);
-    if (row!.hits > limit.max) retryAfter = Math.max(retryAfter, row!.wait, 1);
-  }
-  if (retryAfter > 0) {
-    throw new AppError(429, "Too many attempts. Please wait a moment and try again.", undefined, { retry_after: retryAfter });
+    if (row!.hits > limit.max) {
+      throw new AppError(429, "Too many attempts. Please wait a moment and try again.", undefined, { retry_after: Math.max(row!.wait, 1) });
+    }
   }
 }
 
@@ -41,9 +41,9 @@ const ipKey = (ip: string | null) => ip ?? "unknown";
 /** Every limit in the app, in one place. */
 export const limits = {
   login: (email: string, ip: string | null): Limit[] => [
+    { name: "login-ip", key: ipKey(ip), max: 30, seconds: MINUTE },
     { name: "login-pair", key: `${email}|${ipKey(ip)}`, max: 5, seconds: MINUTE },
     { name: "login-account", key: email, max: 30, seconds: HOUR },
-    { name: "login-ip", key: ipKey(ip), max: 30, seconds: MINUTE },
   ],
   register: (ip: string | null): Limit[] => [{ name: "register-ip", key: ipKey(ip), max: 10, seconds: HOUR }],
   codeSend: (userId: number): Limit[] => [
@@ -61,10 +61,11 @@ export const limits = {
   inviteAccept: (userId: number): Limit[] => [{ name: "invite-accept", key: String(userId), max: 10, seconds: MINUTE }],
   deviceRegister: (userId: number): Limit[] => [{ name: "device-register", key: String(userId), max: 20, seconds: HOUR }],
   scan: (tokenId: number): Limit[] => [{ name: "scan", key: String(tokenId), max: 240, seconds: MINUTE }],
-  publicRead: (ip: string | null): Limit[] => [{ name: "public", key: ipKey(ip), max: 60, seconds: MINUTE }],
   checkout: (email: string, ip: string | null): Limit[] => [
     { name: "checkout-ip", key: ipKey(ip), max: 10, seconds: MINUTE },
     { name: "checkout-email", key: email, max: 5, seconds: MINUTE },
+    // Free orders send mail to whatever address was typed.
+    { name: "checkout-email-day", key: email, max: 30, seconds: DAY },
   ],
   orderAccess: (ip: string | null): Limit[] => [{ name: "order-access", key: ipKey(ip), max: 30, seconds: MINUTE }],
   webhook: (ip: string | null): Limit[] => [{ name: "webhook", key: ipKey(ip), max: 600, seconds: MINUTE }],

@@ -46,13 +46,13 @@ export async function removeStaff(token: string, eventId: number, userId: number
     if (removed === 0) throw notFound();
 
     // Their phones stop scanning straight away.
+    // Devices before tokens, the order a phone signing out uses.
+    await tx.run(sql`
+      UPDATE ${T.scanner_devices} SET revoked_at = coalesce(revoked_at, now()) WHERE event_id = ${event.id} AND user_id = ${staffId}`);
     await tx.run(sql`
       DELETE FROM ${T.auth_tokens} WHERE id IN (
         SELECT auth_token_id FROM ${T.scanner_devices}
         WHERE event_id = ${event.id} AND user_id = ${staffId} AND auth_token_id IS NOT NULL)`);
-    await tx.run(sql`
-      UPDATE ${T.scanner_devices} SET revoked_at = now()
-      WHERE event_id = ${event.id} AND user_id = ${staffId} AND revoked_at IS NULL`);
   });
 }
 

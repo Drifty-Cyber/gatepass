@@ -2,8 +2,8 @@ import "server-only";
 import { expireReservations } from "@/server/checkout/release";
 import { db, T } from "@/server/db/client";
 import { sql } from "@/server/db/sql";
-import { runDueJobs } from "@/server/jobs/queue";
-import { requeueStuckRefunds } from "@/server/payments/refunds";
+import { buryCrashedJobs, runDueJobs } from "@/server/jobs/queue";
+import { flagFailedRefunds, reconcileRefunds, requeueStuckRefunds } from "@/server/payments/refunds";
 import { reconcilePayments } from "@/server/payments/verify";
 
 /** True for one caller per interval, however many cron calls overlap. */
@@ -35,8 +35,12 @@ export async function tick(): Promise<Record<string, unknown>> {
   // Slightly under five minutes, so a call that is a little early still counts.
   if (await due("reconcile", 290)) {
     await step("reconciled", () => reconcilePayments({ budgetMs: 15_000 }));
-    await step("refunds", requeueStuckRefunds);
+    await step("refunds", async () => {
+      await requeueStuckRefunds();
+      return { settled: await reconcileRefunds(), flagged: await flagFailedRefunds() };
+    });
   }
+  await step("dead", buryCrashedJobs);
   await step("jobs", () => runDueJobs({ budgetMs: 15_000 }));
   if (await due("prune", 86_000)) await step("pruned", prune);
   return report;

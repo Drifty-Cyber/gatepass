@@ -40,7 +40,7 @@ export async function receivePaystackWebhook(raw: Uint8Array, signature: string 
   await transaction(async (tx) => {
     await tx.run(sql`
       INSERT INTO ${T.webhook_events} (provider, event_type, body_hash, payload)
-      VALUES ('paystack', ${String(payload.event).slice(0, 60)}, ${hash}, ${JSON.stringify(payload)}::jsonb)
+      VALUES ('paystack', ${String(payload.event).slice(0, 60)}, ${hash}, ${JSON.stringify(keep(payload.data as Record<string, unknown>))}::jsonb)
       ON CONFLICT (body_hash) DO NOTHING`);
     // A repeat of something already processed is ignored. A repeat of
     // something still waiting makes sure a job exists for it.
@@ -87,6 +87,15 @@ async function chargeSucceeded(reference: string): Promise<void> {
 function refundReference(data: Record<string, unknown>): string {
   const nested = isRecord(data.transaction) ? data.transaction.reference : undefined;
   return String(data.transaction_reference ?? nested ?? "");
+}
+
+/**
+ * Only what processing needs. The full body carries card and customer details,
+ * and we ask Paystack for the facts anyway.
+ */
+function keep(data: Record<string, unknown>) {
+  const nested = isRecord(data.transaction) ? { transaction: { reference: (data.transaction as Record<string, unknown>).reference } } : {};
+  return { data: { reference: data.reference, transaction_reference: data.transaction_reference, ...nested } };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

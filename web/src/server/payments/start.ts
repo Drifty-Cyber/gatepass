@@ -1,5 +1,6 @@
 import "server-only";
 import { config } from "@/server/config";
+import { randomString } from "@/server/crypto";
 import { db, T } from "@/server/db/client";
 import type { OrderRow, PaymentRow } from "@/server/db/rows";
 import { sql } from "@/server/db/sql";
@@ -19,9 +20,11 @@ export const paymentsUnavailable = (): AppError =>
  * Returns where to send the buyer to pay: Paystack's hosted checkout, or null
  * when the order was free and is already confirmed.
  *
- * One Paystack transaction per order, using the order reference. Two clicks on
- * "Pay" cannot start two transactions: the first request claims the payment
- * row (unique order_id) before calling Paystack.
+ * One payable Paystack transaction per order. Two clicks on "Pay" cannot start
+ * two: the first request claims the payment row (unique order_id) before
+ * calling Paystack. A retry after a lost answer uses a new reference, because
+ * Paystack refuses to start the same one twice. That is safe: nobody was ever
+ * given the page of the earlier one.
  */
 export async function startPayment(orderId: string): Promise<string | null> {
   const order = await db.row<OrderRow & { payable: boolean; event_status: string }>(sql`
@@ -38,16 +41,17 @@ export async function startPayment(orderId: string): Promise<string | null> {
   }
   if (!paystackConfigured()) throw paymentsUnavailable();
 
-  const claim = await db.row<{ id: number }>(sql`
+  const claim = await db.row<{ id: number; reference: string }>(sql`
     INSERT INTO ${T.payments} AS p (order_id, provider, reference, amount_kobo, currency, status)
     VALUES (${order.id}, 'paystack', ${order.reference}, ${order.total_kobo}, ${order.currency}, 'initializing')
-    ON CONFLICT (order_id) DO UPDATE SET updated_at = now()
+    ON CONFLICT (order_id) DO UPDATE SET updated_at = now(), reference = ${`${order.reference}-${randomString(4, "23456789ABCDEFGHJKLMNPQRSTUVWXYZ")}`}
       WHERE p.status = 'initializing' AND p.updated_at < now() - make_interval(secs => ${STALE_CLAIM_SECONDS})
-    RETURNING id`);
+    RETURNING id, reference`);
 
   if (!claim) {
     const payment = await db.row<PaymentRow>(sql`SELECT * FROM ${T.payments} WHERE order_id = ${order.id}`);
-    if (payment?.status === "initialized" && payment.authorization_url) return payment.authorization_url;
+    // After a declined card the buyer tries again on the same Paystack page.
+    if ((payment?.status === "initialized" || payment?.status === "failed") && payment.authorization_url) return payment.authorization_url;
     throw new AppError(
       409,
       !payment || payment.status === "initializing" ? "Payment is starting. Please try again in a moment." : "This order already has a completed payment attempt.",
@@ -58,7 +62,7 @@ export async function startPayment(orderId: string): Promise<string | null> {
   let url: string;
   try {
     url = await initializeTransaction({
-      reference: order.reference,
+      reference: claim.reference,
       email: order.buyer_email,
       amountKobo: order.total_kobo,
       currency: order.currency,
@@ -66,16 +70,22 @@ export async function startPayment(orderId: string): Promise<string | null> {
       metadata: { order_id: order.id },
     });
   } catch (error) {
-    // Give the claim back so the buyer can try again.
-    await db.run(sql`DELETE FROM ${T.payments} WHERE id = ${claim.id} AND status = 'initializing'`);
+    // Give the claim back, as if it were stale, so the buyer can try again now.
+    await db.run(sql`
+      UPDATE ${T.payments} SET updated_at = 'epoch' WHERE id = ${claim.id} AND reference = ${claim.reference} AND status = 'initializing'`);
     if (!(error instanceof PaystackError)) throw error;
     console.warn("Could not start Paystack payment.", { order_id: order.id, error: error.message });
     throw new AppError(502, "The payment service is not responding. Please try again.", "payment_provider_unavailable");
   }
 
-  await db.run(sql`
+  const saved = await db.run(sql`
     UPDATE ${T.payments} SET status = 'initialized', authorization_url = ${url}, updated_at = now()
-    WHERE id = ${claim.id} AND status = 'initializing'`);
+    WHERE id = ${claim.id} AND reference = ${claim.reference} AND status = 'initializing'`);
+  if (saved === 0) {
+    // This request stalled so long that another took over the claim. Never send
+    // a buyer to a payment page we have no record of.
+    throw new AppError(409, "Payment is starting. Please try again in a moment.", "payment_in_progress");
+  }
   // Make sure the hold does not lapse while the buyer is on Paystack. Only
   // this first call extends it, so it cannot be stretched forever.
   await db.run(sql`

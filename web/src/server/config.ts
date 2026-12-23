@@ -17,6 +17,9 @@ function required(name: string): string {
 
 export const isProduction = (): boolean => process.env.NODE_ENV === "production";
 
+/** Vercel previews also run with NODE_ENV=production, but must never move real money. */
+export const allowsLivePayments = (): boolean => (process.env.VERCEL_ENV ? process.env.VERCEL_ENV === "production" : isProduction());
+
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,40}$/;
 
 export const config = {
