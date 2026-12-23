@@ -6,10 +6,12 @@ type Counts = { admitted: number; sold: number };
 
 const POLL_MS = 20_000;
 
+type RealtimePass = { url: string; key: string; topic: string; event: string; token: string };
+
 /**
- * Live sold and checked-in counts. Uses the Reverb websocket when configured
- * (instant), and always polls as a fallback, so the numbers stay right even
- * if the socket drops.
+ * Live sold and checked-in counts. Uses a private Supabase Realtime channel
+ * when the server is set up for it (instant), and always polls as well, so the
+ * numbers stay right if the socket drops or was never there.
  */
 export function LiveStats({ eventId, initial, capacity }: { eventId: number; initial: Counts; capacity: number }) {
   const [counts, setCounts] = useState(initial);
@@ -17,64 +19,56 @@ export function LiveStats({ eventId, initial, capacity }: { eventId: number; ini
   const [flash, setFlash] = useState(false);
 
   useEffect(() => {
+    let stopped = false;
+    let disconnect: (() => void) | undefined;
+
     const apply = (next: Counts) =>
       setCounts((prev) => {
         if (next.admitted !== prev.admitted || next.sold !== prev.sold) {
           setFlash(true);
           setTimeout(() => setFlash(false), 600);
         }
-        return next;
+        return { admitted: next.admitted, sold: next.sold };
       });
 
+    const load = async (query = ""): Promise<(Counts & { realtime?: RealtimePass | null }) | null> => {
+      const response = await fetch(`/dashboard/events/${eventId}/live${query}`, { cache: "no-store" }).catch(() => null);
+      return response?.ok ? response.json() : null;
+    };
+
     const poll = setInterval(async () => {
-      const response = await fetch(`/dashboard/events/${eventId}/live`, { cache: "no-store" }).catch(() => null);
-      if (response?.ok) apply((await response.json()) as Counts);
+      const next = await load();
+      if (next && !stopped) apply(next);
     }, POLL_MS);
 
-    let disconnect: (() => void) | undefined;
-    const key = process.env.NEXT_PUBLIC_REVERB_APP_KEY;
-    const wsHost = process.env.NEXT_PUBLIC_REVERB_HOST;
+    void (async () => {
+      const pass = (await load("?token=1"))?.realtime;
+      if (!pass || stopped) return;
+      const { RealtimeClient } = await import("@supabase/realtime-js");
+      if (stopped) return;
 
-    // Without a configured websocket the counter still updates by polling.
-    if (key && wsHost) {
-      void (async () => {
-        const [{ default: Echo }, { default: Pusher }] = await Promise.all([import("laravel-echo"), import("pusher-js")]);
-        const scheme = process.env.NEXT_PUBLIC_REVERB_SCHEME === "https" ? "https" : "http";
-        const port = Number(process.env.NEXT_PUBLIC_REVERB_PORT || (scheme === "https" ? 443 : 80));
-        const echo = new Echo<"reverb">({
-          broadcaster: "reverb",
-          key,
-          wsHost,
-          wsPort: port,
-          wssPort: port,
-          forceTLS: scheme === "https",
-          enabledTransports: ["ws", "wss"],
-          Pusher,
-          authorizer: (channel: { name: string }) => ({
-            authorize: (socketId: string, callback: (error: Error | null, data: { auth: string } | null) => void) => {
-              fetch("/dashboard/broadcasting/auth", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ socket_id: socketId, channel_name: channel.name }),
-              })
-                .then(async (r) => (r.ok ? callback(null, await r.json()) : callback(new Error(`auth ${r.status}`), null)))
-                .catch((e: Error) => callback(e, null));
-            },
-          }),
-        } as ConstructorParameters<typeof Echo<"reverb">>[0]);
-
-        echo.private(`events.${eventId}.live`).listen(".stats.changed", (e: Counts) => apply({ admitted: e.admitted, sold: e.sold }));
-
-        const connection = (echo.connector as unknown as { pusher: InstanceType<typeof Pusher> }).pusher.connection;
-        connection.bind("connected", () => setLive(true));
-        connection.bind("unavailable", () => setLive(false));
-        connection.bind("disconnected", () => setLive(false));
-
-        disconnect = () => echo.disconnect();
-      })();
-    }
+      // Passes last minutes. The client asks for the current one on every
+      // heartbeat, so a new one is fetched shortly before the old one ends. If
+      // the server refuses (signed out, role removed), the channel closes.
+      let current = pass.token;
+      const accessToken = async () => {
+        if (expiresAt(current) - Date.now() < 90_000) current = (await load("?token=1"))?.realtime?.token ?? current;
+        return current;
+      };
+      const client = new RealtimeClient(`${pass.url.replace(/^http/, "ws")}/realtime/v1`, { params: { apikey: pass.key }, accessToken });
+      disconnect = () => void client.disconnect();
+      await client.setAuth();
+      if (stopped) return client.disconnect();
+      client
+        .channel(pass.topic, { config: { private: true } })
+        .on("broadcast", { event: pass.event }, ({ payload }) => apply(payload as Counts))
+        .subscribe((status) => {
+          if (!stopped) setLive(status === "SUBSCRIBED");
+        });
+    })().catch(() => setLive(false));
 
     return () => {
+      stopped = true;
       clearInterval(poll);
       disconnect?.();
     };
@@ -96,6 +90,14 @@ export function LiveStats({ eventId, initial, capacity }: { eventId: number; ini
       />
     </section>
   );
+}
+
+function expiresAt(jwt: string): number {
+  try {
+    return Number(JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp) * 1000;
+  } catch {
+    return 0;
+  }
 }
 
 function Stat({ label, value, sub, flash, badge, badgeLive }: { label: string; value: string; sub: string; flash: boolean; badge?: string; badgeLive?: boolean }) {

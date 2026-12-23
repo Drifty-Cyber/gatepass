@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getMyEvents } from "@/lib/api";
 import { formatEventDate } from "@/lib/format";
 import { readSession } from "@/lib/session";
+import { attempt } from "@/server/errors";
+import { listEvents } from "@/server/events/events";
 import { signOut } from "../login/actions";
 
 export const instant = false;
@@ -15,14 +16,14 @@ export const metadata: Metadata = {
 
 export default async function ScanHome() {
   const token = await readSession();
-  const events = token ? await getMyEvents(token) : null;
+  const events = token ? await attempt(() => listEvents(token)) : null;
 
-  if (!events) {
+  if (!events?.ok) {
     redirect("/login?next=/scan");
   }
 
-  // The API refuses devices for finished events, so only the status is filtered here.
-  const scannable = events.filter((e) => e.status === "published");
+  // The server refuses devices for finished events, so only the status is filtered here.
+  const scannable = events.data.data.filter((e) => e.status === "published");
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-10">

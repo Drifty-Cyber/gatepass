@@ -2,8 +2,11 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createOrder, SLUG_PATTERN } from "@/lib/api";
 import { rememberOrderToken } from "@/lib/order-cookie";
+import { SLUG_PATTERN } from "@/lib/types";
+import { createOrder } from "@/server/checkout/orders";
+import { attempt } from "@/server/errors";
+import { clientIp } from "@/server/http/client-ip";
 
 export type CheckoutState =
   | { status: "idle" }
@@ -11,7 +14,7 @@ export type CheckoutState =
       status: "error";
       message: string;
       fieldErrors?: Record<string, string>;
-      /** True when the request may not have reached the API, so a retry must reuse the same key. */
+      /** True when the request may not have reached the server, so a retry must reuse the same key. */
       keepKey: boolean;
       /** Set when a ticket type ran short, so the form can lower its quantity. */
       shortage?: { ticketTypeId: number; remaining: number };
@@ -22,7 +25,7 @@ const MAX_TICKETS = 20;
 
 /**
  * Server Functions are public endpoints, so every field is re-validated here
- * even though the API validates again.
+ * even though createOrder validates again.
  */
 export async function reserveTickets(slug: string, _prev: CheckoutState, formData: FormData): Promise<CheckoutState> {
   const key = String(formData.get("idempotency_key") ?? "");
@@ -52,13 +55,15 @@ export async function reserveTickets(slug: string, _prev: CheckoutState, formDat
     return { status: "error", message: "Please check the highlighted fields.", fieldErrors, keepKey: true };
   }
 
-  const requestHeaders = await headers();
-  const clientIp = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  const ip = clientIp(await headers());
+  const reserve = () => attempt(() => createOrder(slug, { buyer_name: buyerName, buyer_email: buyerEmail, items }, key, ip));
 
-  let result: Awaited<ReturnType<typeof createOrder>>;
+  let result: Awaited<ReturnType<typeof reserve>>;
   try {
-    result = await createOrder(slug, { buyer_name: buyerName, buyer_email: buyerEmail, items }, key, clientIp);
-  } catch {
+    result = await reserve();
+  } catch (error) {
+    // The order may or may not exist. The same key makes a retry safe either way.
+    console.error("Checkout failed:", error);
     return {
       status: "error",
       message: "We could not reach the ticket service. Please try again; you will not be charged twice.",
@@ -83,8 +88,9 @@ export async function reserveTickets(slug: string, _prev: CheckoutState, formDat
     };
   }
 
-  await rememberOrderToken(result.order.id, result.order.access_token ?? "");
-  redirect(`/orders/${result.order.id}`);
+  const { order } = result.data;
+  await rememberOrderToken(order.id, order.access_token ?? "");
+  redirect(`/orders/${order.id}`);
 }
 
 function shortageFrom(code: string | undefined, details: Record<string, unknown> | undefined) {

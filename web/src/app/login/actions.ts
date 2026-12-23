@@ -2,22 +2,25 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { login, logout } from "@/lib/api";
-import { clearSession, readSession, safeNextPath, setSession } from "@/lib/session";
+import { safeNextPath } from "@/lib/safe-path";
+import { clearSession, readSession, setSession } from "@/lib/session";
+import { login, logout } from "@/server/auth/accounts";
+import { attempt } from "@/server/errors";
+import { clientIp } from "@/server/http/client-ip";
 
 export type LoginState = { error?: string; email?: string };
 
 export async function signIn(_prev: LoginState, formData: FormData): Promise<LoginState> {
   const email = String(formData.get("email") ?? "").trim().slice(0, 254);
-  const password = String(formData.get("password") ?? "").slice(0, 128);
+  const password = String(formData.get("password") ?? "");
   const next = safeNextPath(formData.get("next"));
 
   if (!email || !password) {
     return { error: "Enter your email and password.", email };
   }
 
-  const clientIp = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || null;
-  const result = await login(email, password, clientIp);
+  const ip = clientIp(await headers());
+  const result = await attempt(() => login({ email, password }, ip));
 
   if (!result.ok) {
     return {
@@ -26,7 +29,7 @@ export async function signIn(_prev: LoginState, formData: FormData): Promise<Log
     };
   }
 
-  await setSession(result.token, result.expiresAt);
+  await setSession(result.data.token, result.data.expiresAt);
   redirect(next);
 }
 

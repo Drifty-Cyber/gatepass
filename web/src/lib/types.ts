@@ -26,7 +26,7 @@ export type PublicEvent = {
   status: "published" | "cancelled";
   organiser_name: string;
   ticket_types: PublicTicketType[];
-  /** False when the API has no payment keys (for example the free demo deploy). */
+  /** False when the server has no payment keys. */
   payments_available?: boolean;
 };
 
@@ -168,3 +168,12 @@ export type ScanResult = {
   used_at: string | null;
   used_by: string | null;
 };
+
+export function firstError(error: ApiError): string {
+  return Object.values(error.fieldErrors ?? {})[0]?.[0] ?? error.message;
+}
+
+/** One message per field, for forms. */
+export function errorsByField(error: ApiError): Record<string, string> {
+  return Object.fromEntries(Object.entries(error.fieldErrors ?? {}).map(([field, messages]) => [field, messages[0]]));
+}

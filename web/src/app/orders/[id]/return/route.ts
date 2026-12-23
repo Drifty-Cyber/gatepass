@@ -1,25 +1,24 @@
-import { type NextRequest, NextResponse } from "next/server";
-import { UUID_PATTERN, verifyPayment } from "@/lib/api";
+import type { NextRequest } from "next/server";
 import { readOrderToken } from "@/lib/order-cookie";
+import { UUID_PATTERN } from "@/lib/types";
+import { verifyOrder } from "@/server/checkout/orders";
+import { clientIp } from "@/server/http/client-ip";
+
+export const maxDuration = 60;
+
+/** Relative, so it is right whatever address or proxy the buyer came through. */
+const goTo = (path: string) => new Response(null, { status: 303, headers: { Location: path, "Cache-Control": "no-store" } });
 
 /**
  * Paystack sends the buyer here after checkout (?reference=...&trxref=...).
- * Those query values are ignored: anyone can type this URL, so the API asks
+ * Those query values are ignored: anyone can type this URL, so the server asks
  * Paystack directly before issuing anything.
  */
 export async function GET(request: NextRequest, ctx: RouteContext<"/orders/[id]/return">) {
   const { id } = await ctx.params;
-
-  if (!UUID_PATTERN.test(id)) {
-    return NextResponse.redirect(new URL("/", request.nextUrl.origin), 303);
-  }
-
-  const orderUrl = new URL(`/orders/${id.toLowerCase()}`, request.nextUrl.origin);
+  if (!UUID_PATTERN.test(id)) return goTo("/");
 
   const token = await readOrderToken(id);
-  if (token && !(await verifyPayment(id, token).catch(() => false))) {
-    orderUrl.searchParams.set("payment", "checking");
-  }
-
-  return NextResponse.redirect(orderUrl, 303);
+  const checked = token ? await verifyOrder(id, token, clientIp(request.headers)).catch(() => null) : true;
+  return goTo(`/orders/${id.toLowerCase()}${checked ? "" : "?payment=checking"}`);
 }

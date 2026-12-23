@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { UUID_PATTERN } from "@/lib/api";
+import { UUID_PATTERN } from "@/lib/types";
 
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 

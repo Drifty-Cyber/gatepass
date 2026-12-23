@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { TicketQr } from "@/components/ticket-qr";
-import { getOrder, type Order } from "@/lib/api";
 import { formatEventDate, formatPrice } from "@/lib/format";
 import { readOrderToken } from "@/lib/order-cookie";
+import type { Order } from "@/lib/types";
+import { getOrder } from "@/server/checkout/orders";
+import { attempt } from "@/server/errors";
+import { clientIp } from "@/server/http/client-ip";
 import { cancelHold, payForOrder } from "./actions";
 import { CancelHoldButton, HoldCountdown, PayButton } from "./hold-controls";
 
@@ -21,11 +25,15 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const { id } = await params;
   const { payment } = await searchParams;
   const token = await readOrderToken(id);
-  const order = token ? await getOrder(id, token) : null;
+  if (!token) notFound();
 
-  if (!order) {
-    notFound();
+  const ip = clientIp(await headers());
+  const result = await attempt(() => getOrder(id, token, ip));
+  if (!result.ok) {
+    if (result.error.status === 404) notFound();
+    throw new Error(result.error.message);
   }
+  const order = result.data;
 
   const checking = payment === "checking" && order.status === "pending";
 

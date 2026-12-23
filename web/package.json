@@ -10,18 +10,18 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx --conditions=react-server scripts/migrate.ts",
-    "test:unit": "vitest run --project unit"
+    "test:unit": "vitest run --project unit",
+    "keys": "tsx scripts/keys.ts",
+    "db:seed": "tsx --conditions=react-server scripts/seed.ts"
   },
   "dependencies": {
     "@noble/ed25519": "^2.3.0",
     "@supabase/realtime-js": "^2.121.0",
     "idb": "^8.0.3",
     "jsqr": "^1.4.0",
-    "laravel-echo": "^2.1.6",
     "next": "16.4.6",
     "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
-    "pusher-js": "^8.4.0",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",

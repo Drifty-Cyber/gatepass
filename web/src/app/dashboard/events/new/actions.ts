@@ -1,13 +1,15 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { call, type DashboardEvent, firstError } from "@/lib/organiser-api";
 import { readSession } from "@/lib/session";
+import { errorsByField, firstError } from "@/lib/types";
+import { attempt } from "@/server/errors";
+import { createEvent as create } from "@/server/events/events";
 
 export type CreateEventState = { error?: string; fieldErrors?: Record<string, string>; values?: Record<string, string> };
 
 /**
- * The form sends local date and time in the event's timezone; the API wants
+ * The form sends local date and time in the event's timezone; the server stores
  * an exact instant, so the offset for that timezone is applied here.
  */
 function toInstant(local: string, timeZone: string): string | null {
@@ -41,7 +43,7 @@ export async function createEvent(_prev: CreateEventState, formData: FormData): 
     return { error: "Enter a start and end date and time.", values };
   }
 
-  const result = await call<{ data: DashboardEvent }>(token, "POST", "/organiser/events", {
+  const result = await attempt(() => create(token, {
     title: values.title,
     description: values.description || null,
     venue_name: values.venue_name,
@@ -49,13 +51,11 @@ export async function createEvent(_prev: CreateEventState, formData: FormData): 
     starts_at: startsAt,
     ends_at: endsAt,
     timezone,
-  });
+  }));
 
   if (!result.ok) {
-    const fieldErrors: Record<string, string> = {};
-    for (const [field, messages] of Object.entries(result.error.fieldErrors ?? {})) fieldErrors[field] = messages[0];
-    return { error: result.error.code === "email_unverified" ? "Confirm your email before creating events." : firstError(result.error), fieldErrors, values };
+    return { error: result.error.code === "email_unverified" ? "Confirm your email before creating events." : firstError(result.error), fieldErrors: errorsByField(result.error), values };
   }
 
-  redirect(`/dashboard/events/${result.data.data.id}`);
+  redirect(`/dashboard/events/${result.data.id}`);
 }

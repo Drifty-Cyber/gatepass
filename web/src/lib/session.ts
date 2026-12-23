@@ -53,11 +53,3 @@ export async function readDeviceToken(eventId: number): Promise<string | null> {
 export async function clearDeviceToken(eventId: number): Promise<void> {
   (await cookies()).set(deviceCookieName(eventId), "", { path: `/scan/${eventId}`, maxAge: 0 });
 }
-
-/** Only same-site relative paths, so ?next= cannot send people elsewhere. */
-export function safeNextPath(next: unknown, fallback = "/scan"): string {
-  if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
-    return fallback;
-  }
-  return next.length > 200 ? fallback : next;
-}

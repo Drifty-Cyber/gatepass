@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatEventDate } from "@/lib/format";
-import { call, type DashboardEvent } from "@/lib/organiser-api";
 import { readSession } from "@/lib/session";
+import type { DashboardEvent } from "@/lib/types";
+import { attempt } from "@/server/errors";
+import { listEvents } from "@/server/events/events";
 
 export const instant = false;
 
@@ -22,7 +24,7 @@ export default async function DashboardPage() {
   const token = await readSession();
   if (!token) redirect("/login?next=/dashboard");
 
-  const result = await call<{ data: DashboardEvent[] }>(token, "GET", "/organiser/events");
+  const result = await attempt(() => listEvents(token));
   if (!result.ok) redirect("/login?next=/dashboard");
 
   const events = result.data.data.filter((e) => e.my_role === "owner" || e.my_role === "manager");

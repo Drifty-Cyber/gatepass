@@ -2,16 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { formatEventDate, formatPrice } from "@/lib/format";
-import {
-  call,
-  type ConflictRow,
-  type DashboardEvent,
-  type EventStats,
-  type InvitationRow,
-  type OrderRow,
-  type StaffRow,
-} from "@/lib/organiser-api";
 import { readSession } from "@/lib/session";
+import { attempt } from "@/server/errors";
+import { getEvent } from "@/server/events/events";
+import { eventOrders, eventStats, scanConflicts } from "@/server/events/insights";
+import { listInvitations, listStaff } from "@/server/events/staff";
 import { addTicketType, cancelEvent, deleteTicketType, inviteStaff, publishEvent, removeStaff, revokeInvitation } from "./actions";
 import { ActionButton, AddTicketTypeForm, InviteForm } from "./forms";
 import { LiveStats } from "./live-stats";
@@ -32,23 +27,23 @@ export default async function EventDashboardPage({ params, searchParams }: PageP
   const token = await readSession();
   if (!token) redirect(`/login?next=/dashboard/events/${id}`);
 
-  const eventResult = await call<{ data: DashboardEvent }>(token, "GET", `/organiser/events/${id}`);
+  const eventResult = await attempt(() => getEvent(token, id));
   if (!eventResult.ok) {
     if (eventResult.error.status === 401) redirect(`/login?next=/dashboard/events/${id}`);
     notFound();
   }
-  const event = eventResult.data.data;
+  const event = eventResult.data;
   if (event.my_role !== "owner" && event.my_role !== "manager") {
     redirect(`/scan/${id}`);
   }
   const isOwner = event.my_role === "owner";
 
   const [stats, orders, staff, invitations, conflicts] = await Promise.all([
-    call<EventStats>(token, "GET", `/organiser/events/${id}/stats`),
-    call<{ data: OrderRow[]; meta: { total: number } }>(token, "GET", `/organiser/events/${id}/orders${search ? `?q=${encodeURIComponent(search)}` : ""}`),
-    call<{ data: StaffRow[] }>(token, "GET", `/organiser/events/${id}/staff`),
-    call<{ data: InvitationRow[] }>(token, "GET", `/organiser/events/${id}/invitations`),
-    call<{ data: ConflictRow[] }>(token, "GET", `/organiser/events/${id}/scan-conflicts`),
+    attempt(() => eventStats(token, id)),
+    attempt(() => eventOrders(token, id, { q: search || undefined })),
+    attempt(() => listStaff(token, id)),
+    attempt(() => listInvitations(token, id)),
+    attempt(() => scanConflicts(token, id)),
   ]);
 
   const totals = stats.ok ? stats.data.totals : null;
@@ -162,11 +157,11 @@ export default async function EventDashboardPage({ params, searchParams }: PageP
         )}
       </Section>
 
-      {conflicts.ok && conflicts.data.data.length > 0 && (
+      {conflicts.ok && conflicts.data.length > 0 && (
         <Section title="Double entries">
           <p className="text-sm text-neutral-500">These tickets were admitted twice while a scanner was offline.</p>
           <Table head={["Ticket", "Holder", "First in", "Second in"]}>
-            {conflicts.data.data.map((c, i) => (
+            {conflicts.data.map((c, i) => (
               <tr key={`${c.ticket_id}-${i}`}>
                 <Td>
                   {c.ticket_type} <span className="font-mono text-xs text-neutral-500">{c.order_reference}</span>
@@ -185,9 +180,9 @@ export default async function EventDashboardPage({ params, searchParams }: PageP
       )}
 
       <Section title="Staff">
-        {staff.ok && staff.data.data.length > 0 ? (
+        {staff.ok && staff.data.length > 0 ? (
           <Table head={["Name", "Email", "Role", ""]}>
-            {staff.data.data.map((s) => (
+            {staff.data.map((s) => (
               <tr key={s.user_id}>
                 <Td>{s.name}</Td>
                 <Td>{s.email}</Td>
@@ -203,9 +198,9 @@ export default async function EventDashboardPage({ params, searchParams }: PageP
         ) : (
           <p className="text-sm text-neutral-500">No staff yet.</p>
         )}
-        {invitations.ok && invitations.data.data.length > 0 && (
+        {invitations.ok && invitations.data.length > 0 && (
           <ul className="flex flex-col gap-2 text-sm">
-            {invitations.data.data.map((inv) => (
+            {invitations.data.map((inv) => (
               <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-neutral-300 px-3 py-2 dark:border-neutral-700">
                 <span>
                   {inv.email} · {inv.role} · invited, waiting

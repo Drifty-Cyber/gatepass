@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { safeNextPath } from "@/lib/session";
+import { safeNextPath } from "@/lib/safe-path";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = {

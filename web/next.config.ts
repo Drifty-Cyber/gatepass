@@ -2,13 +2,10 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
 
-/** The Reverb websocket the dashboard may connect to (and nothing else off-site). */
-function websocketOrigin(): string {
-  const host = process.env.NEXT_PUBLIC_REVERB_HOST;
-  if (!host) return "";
-  const scheme = process.env.NEXT_PUBLIC_REVERB_SCHEME === "https" ? "wss" : "ws";
-  const port = process.env.NEXT_PUBLIC_REVERB_PORT;
-  return ` ${scheme}://${host}${port ? `:${port}` : ""}`;
+/** Supabase Realtime, the only other place the dashboard may connect to. Read at build time. */
+function realtimeOrigin(): string {
+  const url = process.env.SUPABASE_URL;
+  return url ? ` wss://${new URL(url).host}` : "";
 }
 
 /*
@@ -23,7 +20,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  `connect-src 'self'${websocketOrigin()}${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
+  `connect-src 'self'${realtimeOrigin()}${isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
   "media-src 'self' blob:",
   "worker-src 'self'",
   "manifest-src 'self'",

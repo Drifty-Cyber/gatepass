@@ -1,7 +1,8 @@
 "use server";
 
-import { acceptInvitation } from "@/lib/api";
 import { readSession } from "@/lib/session";
+import { attempt } from "@/server/errors";
+import { acceptInvitation } from "@/server/events/staff";
 
 export type AcceptResult =
   | { status: "accepted"; eventTitle: string; role: string }
@@ -18,9 +19,9 @@ export async function accept(invitationToken: string): Promise<AcceptResult> {
     return { status: "signed_out" };
   }
 
-  const result = await acceptInvitation(session, invitationToken);
+  const result = await attempt(() => acceptInvitation(session, { token: invitationToken }));
   if (result.ok) {
-    return { status: "accepted", eventTitle: result.eventTitle, role: result.role };
+    return { status: "accepted", eventTitle: result.data.event.title, role: result.data.role };
   }
 
   return result.error.status === 401 ? { status: "signed_out" } : { status: "error", message: result.error.message };

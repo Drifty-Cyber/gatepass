@@ -167,7 +167,7 @@ export function useGate(eventId: number, deviceName: string) {
         if (response.status < 500) {
           return { result: "error", message: "Could not check this ticket. Try again." };
         }
-        return null; // 5xx: the API is unreachable behind the web server.
+        return null; // 5xx: the server cannot reach its database.
       } catch {
         return null; // Network down or too slow.
       }

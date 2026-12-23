@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getMyEvents, scannerStatus } from "@/lib/api";
 import { readDeviceToken, readSession } from "@/lib/session";
+import { attempt } from "@/server/errors";
+import { getEvent } from "@/server/events/events";
+import { scannerMe } from "@/server/scanning/devices";
 import { forgetDevice, registerDevice } from "./actions";
 import { RegisterDeviceForm } from "./register-device-form";
 import { Scanner } from "./scanner";
@@ -14,8 +16,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-type Status = { device: { name: string }; event: { title: string }; stats: { admitted: number; issued: number } };
-
 export default async function ScanEventPage({ params }: PageProps<"/scan/[eventId]">) {
   const eventId = Number((await params).eventId);
   if (!Number.isSafeInteger(eventId) || eventId < 1) {
@@ -24,39 +24,26 @@ export default async function ScanEventPage({ params }: PageProps<"/scan/[eventI
 
   const deviceToken = await readDeviceToken(eventId);
   if (deviceToken) {
-    const status = await scannerStatus(deviceToken).catch(() => ({ status: 503, body: null }));
-    if (status.status === 200) {
-      const data = status.body as Status;
+    const status = await attempt(() => scannerMe(deviceToken)).catch(() => null);
+    if (status?.ok) {
+      const { event, device, stats } = status.data;
       return (
-        <Scanner
-          eventId={eventId}
-          eventTitle={data.event.title}
-          deviceName={data.device.name}
-          initialStats={data.stats}
-          forget={forgetDevice.bind(null, eventId)}
-        />
+        <Scanner eventId={eventId} eventTitle={event.title} deviceName={device.name} initialStats={stats} forget={forgetDevice.bind(null, eventId)} />
       );
     }
-    if (status.status >= 500) {
-      // The API is unreachable. Keep the gate working: the scanner fills in
-      // the event from the copy stored on this phone.
-      return (
-        <Scanner eventId={eventId} eventTitle="" deviceName="" initialStats={null} forget={forgetDevice.bind(null, eventId)} />
-      );
+    if (!status || (status.error.status !== 401 && status.error.status !== 403)) {
+      // The database is unreachable or busy. Keep the gate working: the
+      // scanner fills in the event from the copy stored on this phone.
+      return <Scanner eventId={eventId} eventTitle="" deviceName="" initialStats={null} forget={forgetDevice.bind(null, eventId)} />;
     }
     // Revoked or expired: fall through and offer to register again.
   }
 
   const session = await readSession();
-  const events = session ? await getMyEvents(session) : null;
-  if (!events) {
-    redirect(`/login?next=/scan/${eventId}`);
-  }
-
-  const event = events.find((e) => e.id === eventId);
-  if (!event) {
-    notFound();
-  }
+  const result = session ? await attempt(() => getEvent(session, eventId)) : null;
+  if (!result || (!result.ok && result.error.status === 401)) redirect(`/login?next=/scan/${eventId}`);
+  if (!result.ok) notFound();
+  const event = result.data;
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 py-16">

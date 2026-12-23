@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getPublicEvent } from "@/lib/api";
 import { formatEventDate, formatTime } from "@/lib/format";
+import { getPublicEvent } from "@/lib/public-event";
 import { reserveTickets } from "./actions";
 import { CheckoutForm } from "./checkout-form";
 

@@ -9,7 +9,7 @@ type Props = {
   eventId: number;
   eventTitle: string;
   deviceName: string;
-  /** Null when the page was rendered without reaching the API. */
+  /** Null when the page was rendered without reaching the database. */
   initialStats: { admitted: number; issued: number } | null;
   forget: () => Promise<void>;
 };

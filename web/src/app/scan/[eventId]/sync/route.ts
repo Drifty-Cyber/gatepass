@@ -1,37 +1,25 @@
-import { type NextRequest, NextResponse } from "next/server";
-import { scannerSync } from "@/lib/api";
+import type { NextRequest } from "next/server";
 import { readDeviceToken } from "@/lib/session";
+import { forbidden } from "@/server/errors";
+import { readJson } from "@/server/http/body";
+import { respond } from "@/server/http/respond";
+import { sameOrigin } from "@/server/http/same-origin";
+import { eventIdFrom, noDevice } from "@/server/scanning/request";
+import { syncScans } from "@/server/scanning/sync";
 
-const MAX_BATCH = 200;
+export const maxDuration = 60;
 
-/** Same-origin proxy for uploading offline scans. */
+/** 200 scans of the longest accepted size, with room to spare. */
+const MAX_BYTES = 250_000;
+
+/** Uploads scans a phone made with no connection. */
 export async function POST(request: NextRequest, ctx: RouteContext<"/scan/[eventId]/sync">) {
-  const eventId = Number((await ctx.params).eventId);
-  if (!Number.isSafeInteger(eventId) || eventId < 1 || request.headers.get("origin") !== request.nextUrl.origin) {
-    return NextResponse.json({ message: "Forbidden." }, { status: 403 });
-  }
-
-  const token = await readDeviceToken(eventId);
-  if (!token) {
-    return NextResponse.json({ code: "device_not_registered" }, { status: 401 });
-  }
-
-  const body = (await request.json().catch(() => null)) as { scans?: unknown } | null;
-  if (!Array.isArray(body?.scans) || body.scans.length === 0 || body.scans.length > MAX_BATCH) {
-    return NextResponse.json({ message: "Send 1 to 200 scans." }, { status: 422 });
-  }
-
-  // Forward only the fields the API expects.
-  const scans = body.scans.map((s) => {
-    const scan = (s ?? {}) as Record<string, unknown>;
-    return {
-      client_scan_id: String(scan.client_scan_id ?? "").slice(0, 36),
-      payload: String(scan.payload ?? "").slice(0, 500),
-      scanned_at: String(scan.scanned_at ?? "").slice(0, 40),
-      offline_result: String(scan.offline_result ?? "").slice(0, 20),
-    };
+  const eventId = eventIdFrom((await ctx.params).eventId);
+  const token = eventId ? await readDeviceToken(eventId) : null;
+  return respond(async () => {
+    if (!sameOrigin(request)) throw forbidden("Forbidden.");
+    if (!token) throw noDevice();
+    const body = (await readJson(request, MAX_BYTES)) as { scans?: unknown } | null;
+    return syncScans(token, body?.scans);
   });
-
-  const result = await scannerSync(token, scans);
-  return NextResponse.json(result.body, { status: result.status });
 }

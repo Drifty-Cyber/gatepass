@@ -1,8 +1,11 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { call } from "@/lib/organiser-api";
 import { readSession } from "@/lib/session";
+import { sendCode, verifyCode as verify } from "@/server/auth/accounts";
+import { attempt } from "@/server/errors";
+import { clientIp } from "@/server/http/client-ip";
 
 export type VerifyState = { error?: string; notice?: string };
 
@@ -15,7 +18,8 @@ export async function verifyCode(_prev: VerifyState, formData: FormData): Promis
     return { error: "Enter the 6-digit code from the email." };
   }
 
-  const result = await call<{ status: string }>(token, "POST", "/auth/email/verify", { code });
+  const ip = clientIp(await headers());
+  const result = await attempt(() => verify(token, { code }, ip));
   if (!result.ok) {
     return { error: result.error.status === 429 && !result.error.code ? "Too many tries. Wait a minute." : result.error.message };
   }
@@ -27,7 +31,7 @@ export async function resendCode(): Promise<VerifyState> {
   const token = await readSession();
   if (!token) redirect("/login?next=/verify-email");
 
-  const result = await call<{ status: string }>(token, "POST", "/auth/email/send-code");
+  const result = await attempt(() => sendCode(token));
   if (!result.ok) {
     return { error: result.error.status === 429 ? "You have asked for several codes. Wait a few minutes." : result.error.message };
   }

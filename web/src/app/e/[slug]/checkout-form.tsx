@@ -32,13 +32,13 @@ function newKey(): string {
 
 export function CheckoutForm({ action, tickets, currency, timeZone, canBuy, paymentsAvailable }: Props) {
   const [quantities, setQuantities] = useState<Record<number, number>>({});
-  // One key per checkout attempt. Kept across network retries so the API
-  // can recognise a repeat, replaced once the API has answered.
+  // One key per checkout attempt. Kept across network retries so the server
+  // can recognise a repeat, replaced once the server has answered.
   const [idempotencyKey, setIdempotencyKey] = useState(newKey);
   // Controlled so React does not clear what the buyer typed when an attempt fails.
   const [buyer, setBuyer] = useState({ buyer_name: "", buyer_email: "" });
 
-  // Stock the API reported during this visit, newer than the cached page.
+  // Stock the server reported during this visit, newer than the cached page.
   const [knownRemaining, setKnownRemaining] = useState<Record<number, number>>({});
 
   const [state, formAction, pending] = useActionState(async (prev: CheckoutState, formData: FormData) => {

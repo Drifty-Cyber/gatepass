@@ -3,9 +3,9 @@ import * as ed from "@noble/ed25519";
 /**
  * Checks a ticket QR code on the phone, with no network.
  *
- * Mirrors the API's TicketSigner: GP1.<ticket id>.<event id>.<key id>.<signature>,
- * where the signature is Ed25519 over everything before it. Only the API
- * holds the private key, so a valid signature means the API issued this code.
+ * Mirrors src/server/scanning/signer.ts: GP1.<ticket id>.<event id>.<key id>.<signature>,
+ * where the signature is Ed25519 over everything before it. Only the server
+ * holds the private key, so a valid signature means the server issued this code.
  */
 const PAYLOAD_PATTERN = /^GP1\.([A-Za-z0-9_-]{22})\.(\d{1,12})\.([a-z0-9]{10})\.([A-Za-z0-9_-]{86})$/;
 

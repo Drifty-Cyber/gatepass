@@ -1,8 +1,10 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { registerScannerDevice, scannerSignOut } from "@/lib/api";
 import { clearDeviceToken, readDeviceToken, readSession, setDeviceToken } from "@/lib/session";
+import { firstError } from "@/lib/types";
+import { attempt } from "@/server/errors";
+import { registerDevice as register, signOutDevice } from "@/server/scanning/devices";
 
 export async function registerDevice(eventId: number, _prev: { error?: string }, formData: FormData): Promise<{ error?: string }> {
   if (!Number.isSafeInteger(eventId) || eventId < 1) {
@@ -19,12 +21,12 @@ export async function registerDevice(eventId: number, _prev: { error?: string },
     return { error: "Give this device a name, such as Gate A." };
   }
 
-  const result = await registerScannerDevice(session, eventId, name);
+  const result = await attempt(() => register(session, eventId, { name }));
   if (!result.ok) {
-    return { error: Object.values(result.error.fieldErrors ?? {})[0]?.[0] ?? result.error.message };
+    return { error: firstError(result.error) };
   }
 
-  await setDeviceToken(eventId, result.deviceToken, result.expiresAt);
+  await setDeviceToken(eventId, result.data.token, result.data.expires_at);
   refresh();
   return {};
 }
@@ -33,7 +35,7 @@ export async function forgetDevice(eventId: number): Promise<void> {
   if (Number.isSafeInteger(eventId) && eventId > 0) {
     // Revoke on the server too, so a copied cookie is useless.
     const token = await readDeviceToken(eventId);
-    if (token) await scannerSignOut(token);
+    if (token) await signOutDevice(token).catch(() => undefined);
     await clearDeviceToken(eventId);
   }
   refresh();

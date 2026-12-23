@@ -11,7 +11,7 @@ export type LocalTicket = {
 
 export type OfflineDecision = {
   result: "admitted" | "already_used" | "invalid" | "wrong_event" | "void";
-  /** Signed by the API but missing from this phone's list: issued after the last sync. */
+  /** Signed by the server but missing from this phone's list: issued after the last sync. */
   unknownTicket: boolean;
   ticket: LocalTicket | null;
   /** Whether the scan must be uploaded when the network returns. */

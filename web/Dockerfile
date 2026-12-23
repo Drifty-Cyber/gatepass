@@ -1,23 +1,18 @@
-# Gatepass web image (Next.js standalone server).
+# Gatepass (Next.js standalone server). The whole app: pages, backend, webhooks.
 
 FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 
+# Also used by the one-off migration container (see infra/docker-compose.yml).
 FROM deps AS build
 WORKDIR /app
 COPY . .
-# NEXT_PUBLIC_* values are baked into the browser bundle and the CSP at build
-# time. They are public (the Reverb app key is not a secret).
-ARG NEXT_PUBLIC_REVERB_APP_KEY
-ARG NEXT_PUBLIC_REVERB_HOST
-ARG NEXT_PUBLIC_REVERB_PORT=443
-ARG NEXT_PUBLIC_REVERB_SCHEME=https
-ENV NEXT_PUBLIC_REVERB_APP_KEY=$NEXT_PUBLIC_REVERB_APP_KEY \
-    NEXT_PUBLIC_REVERB_HOST=$NEXT_PUBLIC_REVERB_HOST \
-    NEXT_PUBLIC_REVERB_PORT=$NEXT_PUBLIC_REVERB_PORT \
-    NEXT_PUBLIC_REVERB_SCHEME=$NEXT_PUBLIC_REVERB_SCHEME \
+# Only the address of Supabase Realtime, which goes into the Content Security
+# Policy. Leave it empty to poll instead. No secret is needed to build.
+ARG SUPABASE_URL=
+ENV SUPABASE_URL=$SUPABASE_URL \
     NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
