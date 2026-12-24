@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { expireReservations } from "@/server/checkout/release";
+import { freeLapsedStock } from "@/server/checkout/release";
 import { encrypt, randomHex, randomString, safeEqual, sha256 } from "@/server/crypto";
 import { db, isUniqueViolation, T, transaction, type Tx } from "@/server/db/client";
 import { type EventRow, type OrderRow, remaining, salesState, type TicketTypeRow } from "@/server/db/rows";
@@ -48,14 +48,17 @@ export async function reserveTickets(input: Reservation): Promise<{ order: Order
 
   const tryOnce = () => transaction((tx) => reserve(tx, input, quantities, requestHash));
   try {
-    return await tryOnce().catch(async (error) => {
-      // Cron frees lapsed holds every minute. If it is late, do not turn a
-      // buyer away because of a hold that has already ended.
-      if (error instanceof AppError && error.code === "sold_out" && (await expireReservations({ eventId: input.event.id, limit: 100, budgetMs: 3000 })) > 0) {
-        return tryOnce();
+    // The tick that frees lapsed holds can be a long way off. Never turn a buyer
+    // away because of a hold that has already ended. Each ticket type may need
+    // freeing once, and once more if another buyer takes what was freed.
+    for (let tries = quantities.length + 1; ; tries--) {
+      try {
+        return await tryOnce();
+      } catch (error) {
+        const typeId = error instanceof AppError && error.code === "sold_out" ? Number(error.details?.ticket_type_id) : null;
+        if (typeId === null || tries <= 0 || !(await freeLapsedStock(typeId, input.quantities.get(typeId) ?? 1))) throw error;
       }
-      throw error;
-    });
+    }
   } catch (error) {
     // A concurrent request with the same Idempotency-Key won the race.
     if (isUniqueViolation(error, "orders_idempotency_key_key")) {

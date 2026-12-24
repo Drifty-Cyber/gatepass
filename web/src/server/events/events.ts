@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { DashboardEvent } from "@/lib/types";
+import { lapsedQuantity } from "@/server/checkout/release";
 import { requireUser, requireVerified } from "@/server/auth/sessions";
 import { randomString } from "@/server/crypto";
 import { db, type Db, T, transaction } from "@/server/db/client";
@@ -70,8 +71,12 @@ function requireEndAfterStart(startsAt: Date, endsAt: Date): void {
   if (endsAt <= startsAt) throw invalid({ ends_at: ["The end time must be after the start time."] });
 }
 
-export const ticketTypesOf = (on: Db, eventId: number) =>
-  on.rows<TicketTypeRow>(sql`SELECT * FROM ${T.ticket_types} WHERE event_id = ${eventId} ORDER BY sort_order, id`);
+/** For showing, not for deciding what may be sold: `reserved` leaves out holds that have run out. */
+export async function ticketTypesOf(on: Db, eventId: number): Promise<TicketTypeRow[]> {
+  const types = await on.rows<TicketTypeRow & { lapsed: number }>(sql`
+    SELECT t.*, ${lapsedQuantity(sql`t.id`)} AS lapsed FROM ${T.ticket_types} t WHERE t.event_id = ${eventId} ORDER BY t.sort_order, t.id`);
+  return types.map(({ lapsed, ...type }) => ({ ...type, reserved: Math.max(0, type.reserved - lapsed) }));
+}
 
 export const asTicketType = (type: TicketTypeRow): NonNullable<DashboardEvent["ticket_types"]>[number] => ({
   id: type.id,

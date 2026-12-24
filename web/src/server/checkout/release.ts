@@ -1,6 +1,6 @@
 import "server-only";
 import { db, T, transaction, type Tx } from "@/server/db/client";
-import { sql } from "@/server/db/sql";
+import { empty, type Sql, sql } from "@/server/db/sql";
 
 export type ItemRow = { ticket_type_id: number; quantity: number };
 
@@ -34,13 +34,41 @@ export function releaseReservation(orderId: string, to: "expired" | "cancelled" 
   });
 }
 
+/**
+ * Tickets of one type still marked as reserved by holds that have run out.
+ * The tick may be many minutes away, so anything that shows availability takes
+ * these off `reserved`.
+ */
+export const lapsedQuantity = (ticketTypeId: Sql): Sql => sql`(
+  SELECT coalesce(sum(li.quantity), 0)::int FROM ${T.order_items} li JOIN ${T.orders} lo ON lo.id = li.order_id
+  WHERE li.ticket_type_id = ${ticketTypeId} AND lo.status = 'pending' AND lo.expires_at <= now())`;
+
+/**
+ * Puts the stock of lapsed holds on one ticket type back on sale now, for a
+ * buyer who needs it. True when another try is worthwhile: something was freed
+ * here, or there is enough because a parallel buyer freed it first.
+ */
+export async function freeLapsedStock(ticketTypeId: number, quantity: number): Promise<boolean> {
+  // Every hold is for at least one ticket, so this many always covers the need.
+  if ((await expireReservations({ ticketTypeId, limit: Math.max(quantity, 20), budgetMs: 5000 })) > 0) return true;
+  const left = await db.row<{ enough: boolean }>(sql`
+    SELECT sold + reserved + ${quantity}::int <= capacity AS enough FROM ${T.ticket_types} WHERE id = ${ticketTypeId}`);
+  return left?.enough ?? false;
+}
+
 /** Releases holds that were not paid in time, oldest first. */
-export async function expireReservations(options: { limit?: number; eventId?: number; budgetMs?: number } = {}): Promise<number> {
+export async function expireReservations(options: { limit?: number; eventId?: number; ticketTypeId?: number; budgetMs?: number } = {}): Promise<number> {
   const deadline = Date.now() + (options.budgetMs ?? 20_000);
+  const scope = [
+    options.eventId === undefined ? empty : sql`AND o.event_id = ${options.eventId}`,
+    options.ticketTypeId === undefined
+      ? empty
+      : sql`AND EXISTS (SELECT 1 FROM ${T.order_items} i WHERE i.order_id = o.id AND i.ticket_type_id = ${options.ticketTypeId})`,
+  ];
   const due = await db.rows<{ id: string }>(sql`
-    SELECT id FROM ${T.orders}
-    WHERE status = 'pending' AND expires_at <= now() AND (${options.eventId ?? null}::bigint IS NULL OR event_id = ${options.eventId ?? null}::bigint)
-    ORDER BY expires_at LIMIT ${options.limit ?? 1000}`);
+    SELECT o.id FROM ${T.orders} o
+    WHERE o.status = 'pending' AND o.expires_at <= now() ${scope[0]} ${scope[1]}
+    ORDER BY o.expires_at LIMIT ${options.limit ?? 1000}`);
   let released = 0;
   for (const { id } of due) {
     if (Date.now() > deadline) break;

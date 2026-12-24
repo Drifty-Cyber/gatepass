@@ -21,6 +21,8 @@ import { email, id, parse, personName } from "@/server/validate";
  * gets the same 404 as an order that does not exist.
  */
 
+const RECHECK_SECONDS = 10;
+
 const newOrder = z.object({
   buyer_name: personName("your name", 2, 120),
   buyer_email: email,
@@ -65,7 +67,31 @@ export async function createOrder(slug: string, input: unknown, idempotencyKey: 
 
 export async function getOrder(orderId: string, token: string, ip: string | null): Promise<Order> {
   await rateLimit(...limits.orderAccess(ip));
-  return present(await owned(orderId, token));
+  const order = await owned(orderId, token);
+  return present((await recheckPayment(order)) ? await owned(orderId, token) : order);
+}
+
+/**
+ * A buyer looking at an order whose payment is still open may be waiting for
+ * tickets they have paid for. Ask Paystack then and there, at most once per
+ * interval for each order, instead of leaving them to the tick.
+ */
+async function recheckPayment(order: OrderRow): Promise<boolean> {
+  if (!["pending", "expired", "cancelled"].includes(order.status) || !paystackConfigured()) return false;
+  const payment = await db.row<PaymentRow>(sql`
+    UPDATE ${T.payments} SET last_checked_at = now()
+    WHERE order_id = ${order.id} AND status = 'initialized' AND created_at > now() - interval '48 hours'
+      AND coalesce(last_checked_at, created_at) <= now() - make_interval(secs => ${RECHECK_SECONDS})
+    RETURNING *`);
+  if (!payment) return false;
+  try {
+    await verifyPayment(payment);
+    return true;
+  } catch (error) {
+    if (!(error instanceof PaystackError)) throw error;
+    console.warn("Could not check a payment for a waiting buyer; it will be checked again.", { order_id: order.id });
+    return false;
+  }
 }
 
 export async function cancelOrder(orderId: string, token: string, ip: string | null): Promise<Order> {
@@ -131,7 +157,7 @@ async function present(order: OrderRow): Promise<Order> {
   return {
     id: order.id,
     reference: order.reference,
-    // Expiry runs every minute; show the hold as expired the moment it lapses.
+    // The tick releases holds later; show the hold as expired the moment it lapses.
     status: order.status === "pending" && order.expires_at <= new Date() ? "expired" : order.status,
     buyer_name: order.buyer_name,
     buyer_email: order.buyer_email,

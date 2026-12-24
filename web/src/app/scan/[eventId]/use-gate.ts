@@ -15,6 +15,7 @@ import {
   pendingScans,
   removeFromQueue,
 } from "@/lib/scanner/store";
+import { whileVisible } from "@/lib/while-visible";
 import { type CodeCheck, checkTicketCode } from "@/lib/scanner/ticket-code";
 
 export type GateResult = {
@@ -124,7 +125,12 @@ export function useGate(eventId: number, deviceName: string) {
     })();
 
     const syncTimer = setInterval(() => void syncQueue(), SYNC_EVERY_MS);
-    const manifestTimer = setInterval(() => void refreshManifest(), MANIFEST_EVERY_MS);
+    // Waiting scans are always sent, but a phone in a pocket needs no new list.
+    const stopManifest = whileVisible((cameBack) => {
+      if (cameBack) void refreshManifest();
+      const timer = setInterval(() => void refreshManifest(), MANIFEST_EVERY_MS);
+      return () => clearInterval(timer);
+    });
     const onOnline = () => {
       void syncQueue();
       void refreshManifest();
@@ -134,7 +140,7 @@ export function useGate(eventId: number, deviceName: string) {
     return () => {
       cancelled = true;
       clearInterval(syncTimer);
-      clearInterval(manifestTimer);
+      stopManifest();
       window.removeEventListener("online", onOnline);
     };
   }, [eventId, refreshCounts, refreshManifest, syncQueue]);

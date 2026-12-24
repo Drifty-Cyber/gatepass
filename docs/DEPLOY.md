@@ -1,6 +1,6 @@
 # Deploying Gatepass on one server
 
-An alternative to [Vercel and Supabase](deploy-vercel-supabase.md): the Docker Compose stack in `infra/` on one Linux machine (2 GB of memory is enough).
+An alternative to [Vercel and Neon](deploy-vercel-neon.md): the Docker Compose stack in `infra/` on one Linux machine (2 GB of memory is enough).
 
 ```
 Internet ──443──▶ Caddy ──▶ web (Next.js: pages and backend) ──▶ Postgres
@@ -20,7 +20,7 @@ Internet ──443──▶ Caddy ──▶ web (Next.js: pages and backend) ─
    docker compose -f infra/docker-compose.yml exec -T postgres pg_dump -U gatepass -Fc gatepass > gatepass-$(date +%F).dump
    ```
 
-The live counter polls every 20 seconds in this setup, since it has no Supabase Realtime.
+The dashboard counter refreshes every 20 seconds while it is on screen.
 
 ## The Laravel version
 

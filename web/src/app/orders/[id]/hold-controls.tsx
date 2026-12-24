@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { whileVisible } from "@/lib/while-visible";
 
 function remainingSeconds(expiresAt: string): number {
   return Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
@@ -36,6 +37,33 @@ export function HoldCountdown({ expiresAt }: { expiresAt: string }) {
       {mm}:{ss}
     </span>
   );
+}
+
+/** Seconds between looks while a payment is being confirmed. It ends, so a forgotten page goes quiet. */
+const CHECKS = [12, 12, 15, 20, 30, 45, 60, 60];
+
+export function CheckAgain() {
+  const router = useRouter();
+  const done = useRef(0);
+
+  useEffect(
+    () =>
+      whileVisible(() => {
+        let timer: ReturnType<typeof setTimeout>;
+        const plan = () => {
+          if (done.current >= CHECKS.length) return;
+          timer = setTimeout(() => {
+            done.current++;
+            router.refresh();
+            plan();
+          }, CHECKS[done.current] * 1000);
+        };
+        plan();
+        return () => clearTimeout(timer);
+      }),
+    [router],
+  );
+  return null;
 }
 
 export function PayButton({ label, action }: { label: string; action: () => Promise<{ error?: string } | undefined> }) {

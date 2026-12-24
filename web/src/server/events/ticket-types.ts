@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { DashboardEvent } from "@/lib/types";
+import { expireReservations } from "@/server/checkout/release";
 import { T, transaction, type Tx } from "@/server/db/client";
 import type { EventRow, TicketTypeRow } from "@/server/db/rows";
 import { identifier, join, sql } from "@/server/db/sql";
@@ -85,6 +86,8 @@ export async function addTicketType(token: string, eventId: number, input: unkno
 export async function updateTicketType(token: string, eventId: number, typeId: number, input: unknown): Promise<TicketType> {
   const { session, event: seen } = await requireRole(token, eventId, "manage");
   const id = rowId(typeId);
+  // Holds that have run out must not keep the capacity up.
+  await expireReservations({ eventId: seen.id, ticketTypeId: id, budgetMs: 5000 });
 
   return transaction(async (tx) => {
     const { event } = await lockEditableEvent(tx, session.user.id, seen.id);

@@ -1,0 +1,62 @@
+name: Scheduled tick
+
+# Calls /api/cron/tick, the safety net for lapsed holds, retries, refunds and
+# lost webhooks. Setup and limits: docs/deploy-vercel-neon.md. GitHub runs the
+# schedule only from the default branch, and may start late or skip a run.
+on:
+  schedule:
+    # Off the full hour, when GitHub is busiest.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+# Uses no repository access at all.
+permissions: {}
+
+concurrency:
+  group: scheduled-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Call the app
+        shell: bash
+        env:
+          APP_URL: ${{ vars.GATEPASS_APP_URL }}
+          CRON_SECRET: ${{ secrets.GATEPASS_CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$APP_URL" || -z "$CRON_SECRET" ]]; then
+            echo "::notice::Skipped: GATEPASS_APP_URL or GATEPASS_CRON_SECRET is not set."
+            exit 0
+          fi
+          # A bare https address: no path, no user name, nothing curl could misread.
+          if [[ ! "$APP_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]]; then
+            echo "::error::GATEPASS_APP_URL must look like https://your-app.example with no path."
+            exit 1
+          fi
+          if [[ ! "$CRON_SECRET" =~ ^[A-Za-z0-9+/=_.~-]{32,}$ ]]; then
+            echo "::error::GATEPASS_CRON_SECRET must be at least 32 letters, digits or +/=_.~- characters."
+            exit 1
+          fi
+          # The secret goes in on stdin, so it is not in the process list. Redirects
+          # are not followed: the secret is for this address only.
+          body="$(mktemp)"
+          status="$(printf 'header = "Authorization: Bearer %s"\n' "$CRON_SECRET" |
+            curl --disable --config - --silent --request POST --proto '=https' --max-redirs 0 \
+              --connect-timeout 15 --max-time 310 --max-filesize 100000 --retry 2 --retry-max-time 60 \
+              --output "$body" --write-out '%{http_code}' "${APP_URL%/}/api/cron/tick")" || {
+            echo "::error::The app could not be reached (curl exit code $?)."
+            exit 1
+          }
+          if [[ "$status" != 200 ]]; then
+            echo "::error::The app answered with status $status."
+            exit 1
+          fi
+          if grep -q ':"failed"' "$body"; then
+            echo "::error::The app answered, but a step failed. See the app's logs."
+            exit 1
+          fi
+          echo "Tick done."

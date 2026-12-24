@@ -1,4 +1,4 @@
-# Gatepass on one machine, as an alternative to Vercel and Supabase.
+# Gatepass on one machine, as an alternative to Vercel and Neon.
 #
 #   cp infra/.env.example infra/.env   # fill in secrets and the domain
 #   docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
@@ -64,7 +64,7 @@ services:
         condition: service_completed_successfully
     networks: [internal]
 
-  # Does what Supabase Cron does in the hosted setup.
+  # Does what the scheduled GitHub workflow does in the hosted setup.
   cron:
     image: alpine:3.22
     restart: unless-stopped

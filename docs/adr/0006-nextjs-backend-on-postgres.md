@@ -1,6 +1,6 @@
 # ADR 0006: The backend moves into the Next.js app
 
-Status: accepted. Supersedes the transport parts of ADR 0001 and ADR 0004; the guarantees in ADRs 0002 to 0005 are unchanged.
+Status: accepted. Supersedes the transport parts of ADR 0001 and ADR 0004; the guarantees in ADRs 0002 to 0005 are unchanged. The hosting in points 3, 8 and 9 (Supabase, a cron every minute, Realtime) was replaced by [ADR 0007](0007-neon-and-github-schedule.md) and is now an optional alternative.
 
 ## Context
 

@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { ConflictRow, EventStats, OrderRow } from "@/lib/types";
+import { lapsedQuantity } from "@/server/checkout/release";
 import { db, T } from "@/server/db/client";
 import { join, sql } from "@/server/db/sql";
 import { requireRole } from "@/server/events/access";
@@ -31,14 +32,14 @@ export async function eventStats(token: string, id: number): Promise<EventStats>
   const { event } = await requireRole(token, id, "manage");
 
   const types = await db.rows<EventStats["ticket_types"][number] & { reserved: number }>(sql`
-    SELECT t.id, t.name, t.capacity, t.sold, t.reserved,
+    SELECT t.id, t.name, t.capacity, t.sold, greatest(0, t.reserved - ${lapsedQuantity(sql`t.id`)}) AS reserved,
       (SELECT count(*) FROM ${T.tickets} k WHERE k.ticket_type_id = t.id AND k.event_id = t.event_id AND k.status = 'used') AS admitted,
       (SELECT coalesce(sum(i.quantity * i.unit_price_kobo), 0)::bigint FROM ${T.order_items} i JOIN ${T.orders} o ON o.id = i.order_id
        WHERE i.ticket_type_id = t.id AND o.event_id = t.event_id AND o.status = 'paid') AS revenue_kobo
     FROM ${T.ticket_types} t WHERE t.event_id = ${event.id} ORDER BY t.sort_order, t.id`);
   const orders = await db.row<{ paid: number; pending: number; refunds: number; review: number }>(sql`
     SELECT count(*) FILTER (WHERE status = 'paid') AS paid,
-      count(*) FILTER (WHERE status = 'pending') AS pending,
+      count(*) FILTER (WHERE status = 'pending' AND expires_at > now()) AS pending,
       count(*) FILTER (WHERE status IN ('refund_pending', 'refunded')) AS refunds,
       count(*) FILTER (WHERE status = 'needs_review') AS review
     FROM ${T.orders} WHERE event_id = ${event.id}`);

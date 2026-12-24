@@ -1,4 +1,4 @@
-> For the original Laravel API only. To deploy the current app, see [deploy-vercel-supabase.md](deploy-vercel-supabase.md).
+> For the original Laravel API only. To deploy the current app, see [deploy-vercel-neon.md](deploy-vercel-neon.md).
 
 # Free demo deploy: Render (API) + Vercel (web)
 

@@ -3,6 +3,7 @@ import { type PublicEvent, type PublicTicketType, SLUG_PATTERN } from "@/lib/typ
 import { db, T } from "@/server/db/client";
 import { type EventRow, remaining, salesState, type TicketTypeRow } from "@/server/db/rows";
 import { sql } from "@/server/db/sql";
+import { ticketTypesOf } from "@/server/events/events";
 import { paystackConfigured } from "@/server/payments/paystack";
 
 /**
@@ -57,7 +58,7 @@ export async function publicEvent(slug: string): Promise<PublicEvent | null> {
     SELECT e.*, u.name AS organiser_name FROM ${T.events} e JOIN ${T.users} u ON u.id = e.organiser_id
     WHERE e.slug = ${slug} AND e.status IN ('published', 'cancelled')`);
   if (!event) return null;
-  const types = await db.rows<TicketTypeRow>(sql`SELECT * FROM ${T.ticket_types} WHERE event_id = ${event.id} ORDER BY sort_order, id`);
+  const types = await ticketTypesOf(db, event.id);
   return { ...summary(event), ticket_types: types.map((type) => ticketType(type, event)) };
 }
 

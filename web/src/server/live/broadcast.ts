@@ -5,7 +5,8 @@ import { sql } from "@/server/db/sql";
 import { afterResponse } from "@/server/jobs/queue";
 
 /**
- * Live dashboard counter over Supabase Realtime (ADR 0006).
+ * Optional instant dashboard counter over Supabase Realtime (ADR 0006). Off by
+ * default: the dashboard then refreshes itself every 20 seconds.
  *
  * The server sends counts only, never names or emails, on a private channel
  * per event. To listen, a browser needs a short-lived token that this server

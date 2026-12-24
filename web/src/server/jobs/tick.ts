@@ -16,9 +16,11 @@ async function due(name: string, everySeconds: number): Promise<boolean> {
 }
 
 /**
- * Called every minute by cron. Safe to call more often, twice at once, or
- * late: every step claims its work in the database first. One step failing
- * does not stop the others.
+ * The safety net, called every 15 minutes or so. Nothing a buyer waits for
+ * depends on it: lapsed holds are ignored or freed on demand, and emails,
+ * webhooks and refunds start right after the request that caused them. Safe to
+ * call more often, twice at once, or late: every step claims its work in the
+ * database first. One step failing does not stop the others.
  */
 export async function tick(): Promise<Record<string, unknown>> {
   const report: Record<string, unknown> = {};

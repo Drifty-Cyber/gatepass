@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { whileVisible } from "@/lib/while-visible";
 
 type Counts = { admitted: number; sold: number };
 
@@ -9,19 +10,16 @@ const POLL_MS = 20_000;
 type RealtimePass = { url: string; key: string; topic: string; event: string; token: string };
 
 /**
- * Live sold and checked-in counts. Uses a private Supabase Realtime channel
- * when the server is set up for it (instant), and always polls as well, so the
- * numbers stay right if the socket drops or was never there.
+ * Live sold and checked-in counts, refreshed every 20 seconds while the page
+ * is on screen. With `instant` (Supabase Realtime set up on the server) changes
+ * also arrive at once; the refresh stays, in case the socket drops.
  */
-export function LiveStats({ eventId, initial, capacity }: { eventId: number; initial: Counts; capacity: number }) {
+export function LiveStats({ eventId, instant, initial, capacity }: { eventId: number; instant: boolean; initial: Counts; capacity: number }) {
   const [counts, setCounts] = useState(initial);
   const [live, setLive] = useState(false);
   const [flash, setFlash] = useState(false);
 
   useEffect(() => {
-    let stopped = false;
-    let disconnect: (() => void) | undefined;
-
     const apply = (next: Counts) =>
       setCounts((prev) => {
         if (next.admitted !== prev.admitted || next.sold !== prev.sold) {
@@ -36,43 +34,52 @@ export function LiveStats({ eventId, initial, capacity }: { eventId: number; ini
       return response?.ok ? response.json() : null;
     };
 
-    const poll = setInterval(async () => {
-      const next = await load();
-      if (next && !stopped) apply(next);
-    }, POLL_MS);
+    return whileVisible((cameBack) => {
+      let stopped = false;
+      let disconnect: (() => void) | undefined;
 
-    void (async () => {
-      const pass = (await load("?token=1"))?.realtime;
-      if (!pass || stopped) return;
-      const { RealtimeClient } = await import("@supabase/realtime-js");
-      if (stopped) return;
-
-      // Passes last minutes. The client asks for the current one on every
-      // heartbeat, so a new one is fetched shortly before the old one ends. If
-      // the server refuses (signed out, role removed), the channel closes.
-      let current = pass.token;
-      const accessToken = async () => {
-        if (expiresAt(current) - Date.now() < 90_000) current = (await load("?token=1"))?.realtime?.token ?? current;
-        return current;
+      const refresh = async () => {
+        const next = await load();
+        if (next && !stopped) apply(next);
       };
-      const client = new RealtimeClient(`${pass.url.replace(/^http/, "ws")}/realtime/v1`, { params: { apikey: pass.key }, accessToken });
-      disconnect = () => void client.disconnect();
-      await client.setAuth();
-      if (stopped) return client.disconnect();
-      client
-        .channel(pass.topic, { config: { private: true } })
-        .on("broadcast", { event: pass.event }, ({ payload }) => apply(payload as Counts))
-        .subscribe((status) => {
-          if (!stopped) setLive(status === "SUBSCRIBED");
-        });
-    })().catch(() => setLive(false));
+      if (cameBack) void refresh();
+      const poll = setInterval(refresh, POLL_MS);
 
-    return () => {
-      stopped = true;
-      clearInterval(poll);
-      disconnect?.();
-    };
-  }, [eventId]);
+      const connect = async () => {
+        const pass = (await load("?token=1"))?.realtime;
+        if (!pass || stopped) return;
+        const { RealtimeClient } = await import("@supabase/realtime-js");
+        if (stopped) return;
+
+        // Passes last minutes. The client asks for the current one on every
+        // heartbeat, so a new one is fetched shortly before the old one ends. If
+        // the server refuses (signed out, role removed), the channel closes.
+        let current = pass.token;
+        const accessToken = async () => {
+          if (expiresAt(current) - Date.now() < 90_000) current = (await load("?token=1"))?.realtime?.token ?? current;
+          return current;
+        };
+        const client = new RealtimeClient(`${pass.url.replace(/^http/, "ws")}/realtime/v1`, { params: { apikey: pass.key }, accessToken });
+        disconnect = () => void client.disconnect();
+        await client.setAuth();
+        if (stopped) return client.disconnect();
+        client
+          .channel(pass.topic, { config: { private: true } })
+          .on("broadcast", { event: pass.event }, ({ payload }) => apply(payload as Counts))
+          .subscribe((status) => {
+            if (!stopped) setLive(status === "SUBSCRIBED");
+          });
+      };
+      if (instant) void connect().catch(() => setLive(false));
+
+      return () => {
+        stopped = true;
+        clearInterval(poll);
+        disconnect?.();
+        setLive(false);
+      };
+    });
+  }, [eventId, instant]);
 
   const percent = capacity > 0 ? Math.round((counts.sold / capacity) * 100) : 0;
   const checkedIn = counts.sold > 0 ? Math.round((counts.admitted / counts.sold) * 100) : 0;

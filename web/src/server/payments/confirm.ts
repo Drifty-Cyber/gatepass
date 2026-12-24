@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { type ItemRow, itemsOf, returnHeldStock } from "@/server/checkout/release";
+import { freeLapsedStock, type ItemRow, itemsOf, returnHeldStock } from "@/server/checkout/release";
 import { T, transaction, type Tx } from "@/server/db/client";
 import type { OrderRow, OrderStatus, PaymentRow } from "@/server/db/rows";
 import { join, sql } from "@/server/db/sql";
@@ -28,7 +28,22 @@ const SETTLED: OrderStatus[] = ["paid", "refund_pending", "refunded", "needs_rev
  *   order for a person to review.
  */
 export async function confirmPayment(paymentId: number, orderId: string, paid: VerifiedTransaction): Promise<ConfirmOutcome> {
-  const outcome = await transaction(async (tx): Promise<ConfirmOutcome> => {
+  let outcome: ConfirmOutcome;
+  try {
+    outcome = await confirmOnce(paymentId, orderId, paid, false);
+  } catch (error) {
+    if (!(error instanceof NoStock)) throw error;
+    // Nothing was written. Holds that have run out must not cost a buyer who
+    // paid their tickets, so free those before deciding on a refund.
+    for (const item of error.items) await freeLapsedStock(item.ticket_type_id, item.quantity);
+    outcome = await confirmOnce(paymentId, orderId, paid, true);
+  }
+  await afterOutcome(outcome, orderId);
+  return outcome;
+}
+
+function confirmOnce(paymentId: number, orderId: string, paid: VerifiedTransaction, refundIfGone: boolean): Promise<ConfirmOutcome> {
+  return transaction(async (tx): Promise<ConfirmOutcome> => {
     const order = await lockOrder(tx, orderId);
     const payment = await tx.row<PaymentRow>(sql`SELECT * FROM ${T.payments} WHERE id = ${paymentId} AND order_id = ${orderId} FOR UPDATE`);
     if (!payment) throw new Error(`Payment ${paymentId} does not belong to order ${orderId}.`);
@@ -69,14 +84,14 @@ export async function confirmPayment(paymentId: number, orderId: string, paid: V
     }
 
     if (wasHolding) await convertHeldToSold(tx, items);
-    else if (!(await retakeStock(tx, items))) return startRefund(tx, order, payment.id, paid.amountKobo, "sold_out_after_hold_expired");
+    else if (!(await retakeStock(tx, items))) {
+      if (!refundIfGone) throw new NoStock(items);
+      return startRefund(tx, order, payment.id, paid.amountKobo, "sold_out_after_hold_expired");
+    }
 
     await issue(tx, order, items);
     return "issued";
   });
-
-  await afterOutcome(outcome, orderId);
-  return outcome;
 }
 
 /** Free orders skip Paystack but follow the same rules. */
@@ -112,7 +127,11 @@ async function convertHeldToSold(tx: Tx, items: readonly ItemRow[]): Promise<voi
   }
 }
 
-class NoStock extends Error {}
+class NoStock extends Error {
+  constructor(readonly items: readonly ItemRow[]) {
+    super("Not enough stock left.");
+  }
+}
 
 /**
  * The hold lapsed before the money arrived. Take the stock again with the
@@ -125,7 +144,7 @@ async function retakeStock(tx: Tx, items: readonly ItemRow[]): Promise<boolean> 
         const taken = await sp.run(sql`
           UPDATE ${T.ticket_types} SET sold = sold + ${item.quantity}, updated_at = now()
           WHERE id = ${item.ticket_type_id} AND sold + reserved + ${item.quantity} <= capacity`);
-        if (taken === 0) throw new NoStock();
+        if (taken === 0) throw new NoStock(items);
       }
     });
     return true;

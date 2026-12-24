@@ -34,8 +34,8 @@ class Runner implements Tx {
   ) {}
 
   private send(query: Sql) {
-    // No statement name: Supabase's transaction pooler gives every transaction
-    // a different server connection, where a named statement may not exist.
+    // No statement name: a transaction pooler gives every transaction a
+    // different server connection, where a named statement may not exist.
     return this.target().query({ ...query.toQuery(), types });
   }
 
@@ -86,6 +86,7 @@ export function pool(): pg.Pool {
     holder.__gatepassPool = new pg.Pool({
       connectionString: url.toString(),
       max: config.poolMax(),
+      // Far below the five quiet minutes after which a free database sleeps.
       idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 10_000,
       ssl: sslFor(url.toString()),
@@ -97,7 +98,71 @@ export function pool(): pg.Pool {
   return holder.__gatepassPool;
 }
 
-export const db: Db = new Runner(() => pool());
+const RETRY_AFTER_MS = [250, 1000];
+/** No new try after this long; a person is waiting. */
+const GIVE_UP_MS = 12_000;
+/** Past this, a frozen function or a sleeping database may have cut the connection. */
+const TRUST_IDLE_MS = 3000;
+const PING_TIMEOUT_MS = 3000;
+const lastUsed = new WeakMap<pg.PoolClient, number>();
+
+/** Refusals that another try cannot change: wrong login or database, quota used up, bad certificate. */
+const permanent = (error: unknown): boolean => /^(28|3D|42|53000|CERT_|ERR_TLS|UNABLE_|SELF_SIGNED|DEPTH_ZERO)/.test(String((error as { code?: unknown } | null)?.code ?? ""));
+
+async function answers(client: pg.PoolClient): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), PING_TIMEOUT_MS); });
+  const ping = client.query("SELECT 1").then(() => true, () => false);
+  try {
+    return await Promise.race([ping, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * A connection that works. A database asleep after a quiet spell can be slow
+ * or refuse at first, and a pooled connection can be dead after one. Retrying
+ * here is safe because no statement of the caller has been sent yet; once one
+ * has, nothing is ever repeated.
+ */
+async function acquire(): Promise<pg.PoolClient> {
+  const started = Date.now();
+  for (let failures = 0; ; ) {
+    let client: pg.PoolClient;
+    try {
+      client = await pool().connect();
+    } catch (error) {
+      if (failures >= RETRY_AFTER_MS.length || Date.now() - started > GIVE_UP_MS || permanent(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS[failures++]));
+      continue;
+    }
+    const used = lastUsed.get(client);
+    if (used === undefined || Date.now() - used < TRUST_IDLE_MS || (await answers(client))) return client;
+    // Dropped, not counted as a failure: the pool holds only a few of these.
+    client.release(true);
+  }
+}
+
+function release(client: pg.PoolClient, broken?: Error): void {
+  lastUsed.set(client, Date.now());
+  client.release(broken);
+}
+
+export const db: Db = new Runner(() => ({
+  async query(q) {
+    const client = await acquire();
+    try {
+      const result = await client.query(q);
+      release(client);
+      return result;
+    } catch (error) {
+      // A refusal from Postgres leaves the connection usable; anything else may not.
+      release(client, error instanceof pg.DatabaseError ? undefined : (error as Error));
+      throw error;
+    }
+  },
+}));
 
 export async function closeDb(): Promise<void> {
   const open = holder.__gatepassPool;
@@ -111,7 +176,7 @@ export async function closeDb(): Promise<void> {
  * one can deadlock when the pool is small.
  */
 export async function transaction<R>(fn: (tx: Tx) => Promise<R>): Promise<R> {
-  const client = await pool().connect();
+  const client = await acquire();
   let broken: Error | undefined;
   try {
     await client.query("BEGIN");
@@ -122,7 +187,7 @@ export async function transaction<R>(fn: (tx: Tx) => Promise<R>): Promise<R> {
     await client.query("ROLLBACK").catch((e: Error) => { broken = e; });
     throw error;
   } finally {
-    client.release(broken);
+    release(client, broken);
   }
 }
 

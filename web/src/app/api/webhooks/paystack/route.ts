@@ -3,7 +3,8 @@ import { clientIp } from "@/server/http/client-ip";
 import { respond } from "@/server/http/respond";
 import { MAX_WEBHOOK_BYTES, receivePaystackWebhook } from "@/server/payments/webhook";
 
-export const maxDuration = 60;
+/** Paystack is answered at once; the rest is for the work and its quick retries. */
+export const maxDuration = 180;
 
 export async function POST(request: Request) {
   return respond(async () => {

@@ -62,10 +62,10 @@ const codeHash = (userId: number, code: string) => hmac("email-code", `${userId}
 async function createCode(tx: Tx, userId: number): Promise<void> {
   const code = sixDigitCode();
   await tx.run(sql`UPDATE ${T.email_verification_codes} SET consumed_at = now() WHERE user_id = ${userId} AND consumed_at IS NULL`);
-  await tx.run(sql`
+  const row = await tx.row<{ id: number }>(sql`
     INSERT INTO ${T.email_verification_codes} (user_id, code_hash, expires_at)
-    VALUES (${userId}, ${codeHash(userId, code)}, now() + make_interval(mins => ${CODE_TTL_MINUTES}))`);
-  await enqueue(tx, "mail.code", { user_id: userId, secret: encrypt(code, JOB_SECRET) });
+    VALUES (${userId}, ${codeHash(userId, code)}, now() + make_interval(mins => ${CODE_TTL_MINUTES})) RETURNING id`);
+  await enqueue(tx, "mail.code", { user_id: userId, code_id: row!.id, secret: encrypt(code, JOB_SECRET) });
 }
 
 export async function register(input: unknown, ip: string | null): Promise<SignedIn> {

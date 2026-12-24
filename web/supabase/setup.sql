@@ -1,3 +1,5 @@
+-- Only for the Supabase alternative (docs/deploy-vercel-supabase.md). The
+-- standard setup on Neon does not use this file.
 -- Run once in the Supabase SQL editor, after `npm run db:migrate`.
 -- Replace the two <...> values first. Do not commit your edited copy.
 -- If Vault already has these names, use vault.update_secret instead.

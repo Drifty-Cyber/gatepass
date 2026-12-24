@@ -21,9 +21,11 @@ export const CODE_TTL_MINUTES = 15;
  * first or is harmless to repeat. A repeated email is better than a lost one.
  */
 export const handlers: Record<JobType, (payload: Payload) => Promise<void>> = {
-  /** { user_id, secret } */
+  /** { user_id, code_id, secret }. A retry may come after the code ended or was replaced; then it is of no use. */
   async "mail.code"(payload) {
-    const user = await db.row<{ email: string }>(sql`SELECT email FROM ${T.users} WHERE id = ${payload.user_id} AND email_verified_at IS NULL`);
+    const user = await db.row<{ email: string }>(sql`
+      SELECT u.email FROM ${T.users} u JOIN ${T.email_verification_codes} c ON c.user_id = u.id
+      WHERE u.id = ${payload.user_id} AND c.id = ${payload.code_id} AND u.email_verified_at IS NULL AND c.consumed_at IS NULL AND c.expires_at > now()`);
     if (user) await sendMail(codeMail(user.email, decrypt(String(payload.secret), JOB_SECRET), CODE_TTL_MINUTES));
   },
 

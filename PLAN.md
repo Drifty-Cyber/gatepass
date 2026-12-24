@@ -99,7 +99,7 @@ Before doors open, each device downloads the event's ticket manifest into Indexe
 
 ## Migration: Laravel API into Next.js
 
-One Next.js deployable with Postgres on Supabase (ADR 0006). `api/` stays in place and working until the new backend has been reviewed.
+One Next.js deployable with Postgres on Neon (ADRs 0006 and 0007). `api/` stays in place and working until the new backend has been reviewed.
 
 - [x] 0. ADR, foundation, schema, test harness on real Postgres
 - [x] 1. Accounts, email codes, sessions, events, ticket types, staff and invitations

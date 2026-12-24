@@ -9,6 +9,7 @@ import { eventOrders, eventStats, scanConflicts } from "@/server/events/insights
 import { listInvitations, listStaff } from "@/server/events/staff";
 import { addTicketType, cancelEvent, deleteTicketType, inviteStaff, publishEvent, removeStaff, revokeInvitation } from "./actions";
 import { ActionButton, AddTicketTypeForm, InviteForm } from "./forms";
+import { realtimeConfig } from "@/server/live/broadcast";
 import { LiveStats } from "./live-stats";
 
 export const instant = false;
@@ -83,7 +84,7 @@ export default async function EventDashboardPage({ params, searchParams }: PageP
 
       {totals && (
         <>
-          <LiveStats eventId={id} initial={{ admitted: totals.admitted, sold: totals.sold }} capacity={totals.capacity} />
+          <LiveStats eventId={id} instant={realtimeConfig() !== null} initial={{ admitted: totals.admitted, sold: totals.sold }} capacity={totals.capacity} />
           <section aria-label="Sales summary" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <MiniStat label="Revenue" value={totals.revenue_kobo === 0 ? "₦0" : formatPrice(totals.revenue_kobo, currency)} />
             <MiniStat label="Paid orders" value={String(totals.orders_paid)} />

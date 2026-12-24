@@ -5,13 +5,17 @@ import { sql } from "@/server/db/sql";
 
 export type JobType = "mail.code" | "mail.invitation" | "mail.tickets" | "webhook.paystack" | "refund.submit";
 
-/** Seconds to wait before each retry. One more try than there are waits. */
+/**
+ * Seconds to wait before each retry. One more try than there are waits. The
+ * first two are short enough for the function that queued the job to do them
+ * itself; the rest wait for the tick, however long after they are due that is.
+ */
 const BACKOFF: Record<JobType, number[]> = {
   "mail.code": [10, 60, 300],
-  "mail.invitation": [30, 120, 600, 1800],
-  "mail.tickets": [30, 120, 600, 1800],
+  "mail.invitation": [10, 60, 600, 1800],
+  "mail.tickets": [10, 60, 600, 1800],
   "webhook.paystack": [10, 60, 300, 900],
-  "refund.submit": [30, 120, 600, 1800, 3600],
+  "refund.submit": [10, 60, 600, 1800, 3600],
 };
 /** Longer than any job can take (Paystack calls stop after 15 seconds). */
 const LEASE_SECONDS = 120;
@@ -103,4 +107,24 @@ export function afterResponse(fn: () => Promise<unknown>): void {
   }
 }
 
-export const runJobsAfterResponse = (): void => afterResponse(() => runDueJobs({ budgetMs: 10_000, max: 20 }));
+/** Covers the two quick retries of every job type. */
+const LONGEST_WAIT_SECONDS = 65;
+const QUICK_RETRIES = 2;
+
+/**
+ * Runs due jobs and stays for the quick retries of any that fail, because
+ * someone is waiting for that email and the tick may be many minutes away.
+ */
+export async function runJobsAndRetry(sleep = (ms: number) => new Promise<unknown>((resolve) => setTimeout(resolve, ms))): Promise<void> {
+  for (let retry = 0; ; retry++) {
+    const { failed } = await runDueJobs({ budgetMs: 20_000, max: 20 });
+    if (failed === 0 || retry === QUICK_RETRIES) return;
+    const next = await db.row<{ wait: number }>(sql`
+      SELECT greatest(0, extract(epoch FROM min(run_at) - now()))::float8 AS wait FROM ${T.jobs}
+      WHERE status = 'queued' AND attempts > 0 AND locked_until IS NULL`);
+    if (next?.wait == null || next.wait > LONGEST_WAIT_SECONDS) return;
+    await sleep(Math.ceil(next.wait * 1000) + 50);
+  }
+}
+
+export const runJobsAfterResponse = (): void => afterResponse(() => runJobsAndRetry());

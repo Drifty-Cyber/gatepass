@@ -32,7 +32,9 @@ const jobs = () =>
   db.rows<{ id: number; status: string; attempts: number; run_at: Date; locked_until: Date | null; last_error: string | null }>(sql`SELECT * FROM ${T.jobs} ORDER BY id`);
 const codeJob = async (code = "123456", values = {}) => {
   const user = await makeUser({ email_verified_at: null, ...values });
-  await enqueue(db, "mail.code", { user_id: user.id, secret: encrypt(code, JOB_SECRET) }, `code:${user.id}`);
+  const row = await db.row<{ id: number }>(sql`
+    INSERT INTO ${T.email_verification_codes} (user_id, code_hash, expires_at) VALUES (${user.id}, 'x', now() + interval '15 minutes') RETURNING id`);
+  await enqueue(db, "mail.code", { user_id: user.id, code_id: row!.id, secret: encrypt(code, JOB_SECRET) }, `code:${user.id}`);
   return user;
 };
 const makeDue = () => db.run(sql`UPDATE ${T.jobs} SET run_at = now()`);
@@ -110,7 +112,9 @@ describe("the job queue", () => {
     await enqueue(db, "mail.invitation", { invitation_id: invitation.id, secret: encrypt("tok", JOB_SECRET) });
     const { order } = await heldOrder();
     await enqueue(db, "mail.tickets", { order_id: order.id });
-    expect(await runDueJobs()).toEqual({ done: 3, failed: 0 });
+    await codeJob("222222");
+    await db.run(sql`UPDATE ${T.email_verification_codes} SET expires_at = now() - interval '1 second'`);
+    expect(await runDueJobs()).toEqual({ done: 4, failed: 0 });
     expect(outbox.mails).toHaveLength(0);
   });
 

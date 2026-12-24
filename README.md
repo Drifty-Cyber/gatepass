@@ -21,17 +21,16 @@ flowchart LR
   organiser([Organiser]) --> app
   phone([Gate phone<br/>scanner PWA]) --> app
   paystack([Paystack]) -- signed webhooks --> app
-  cron([Supabase Cron<br/>every minute]) -- bearer secret --> app
+  cron([GitHub Actions<br/>every 15 minutes]) -- bearer secret --> app
 
-  app[Next.js 16 on Vercel<br/>pages, server actions,<br/>webhook, cron] --> pg[(Postgres on Supabase<br/>orders, tickets, jobs,<br/>sessions, rate limits)]
+  app[Next.js 16 on Vercel<br/>pages, server actions,<br/>webhook, cron] --> pg[(Postgres on Neon<br/>orders, tickets, jobs,<br/>sessions, rate limits)]
   app -- verify, refund --> paystack
-  app -- counts only --> realtime[Supabase Realtime<br/>private channels]
-  realtime -- live counter --> organiser
 ```
 
 - **Tokens never reach browser JavaScript.** Sessions, orders and scanner devices each use their own httpOnly cookie.
 - **Reliable work without a queue server.** Emails, webhooks and refunds are rows in a jobs table, written in the same transaction as the change that needs them.
-- **The database is closed to browsers.** Its schema is not exposed through Supabase's Data API, browser roles have no grants, and row level security is on.
+- **Nothing a buyer waits for needs the schedule.** Lapsed holds go back on sale by their end time, and emails and refunds start right after the request. The 15 minute tick is a safety net, so the free database can sleep in between ([ADR 0007](docs/adr/0007-neon-and-github-schedule.md)).
+- **The database is closed to browsers.** The app uses no data API, tables live in their own schema where browser roles have no grants, and row level security is on.
 - **Scanner phones** get a scan-only token per event and work offline from IndexedDB.
 
 ## Features
@@ -44,7 +43,7 @@ Security controls, with the test that proves each one, are in [docs/SECURITY.md]
 
 ## Stack
 
-Next.js 16 (React 19, TypeScript, Tailwind), PostgreSQL 17, `pg`, Zod, Supabase Realtime and Cron · Vitest on real Postgres · Vercel, or Docker Compose with Caddy · GitHub Actions.
+Next.js 16 (React 19, TypeScript, Tailwind), PostgreSQL 17, `pg`, Zod · Vitest on real Postgres · Vercel and Neon, or Docker Compose with Caddy · GitHub Actions for CI and the schedule.
 
 ## Repository
 
@@ -52,7 +51,9 @@ Next.js 16 (React 19, TypeScript, Tailwind), PostgreSQL 17, `pg`, Zod, Supabase 
 |---|---|
 | `web/src/app` | Pages, server actions, webhook, cron and scanner routes |
 | `web/src/server` | The backend: accounts, events, checkout, payments, scanning, jobs |
-| `web/migrations`, `web/supabase` | Database schema, and the cron and Realtime setup for Supabase |
+| `web/migrations` | Database schema |
+| `.github/workflows` | CI, and the scheduled call to the app |
+| `web/supabase` | Optional: cron and Realtime setup if you use Supabase instead of Neon |
 | `web/tests` | Backend tests on real Postgres, including races between separate processes |
 | `infra/` | Docker Compose stack for one server |
 | `docs/` | ADRs, [security](docs/SECURITY.md), deploy guides, [demo script](docs/DEMO.md) |
@@ -71,13 +72,13 @@ npm run db:seed                # demo event at /e/lagos-tech-fest-demo
 npm run dev -- --port 3104
 ```
 
-Without SMTP settings, emails are written to `web/.mail`. For payments, add a Paystack **test** key; live keys are refused outside production. Locally nothing calls the cron endpoint, so run it by hand when you want holds to expire or jobs to retry:
+Without SMTP settings, emails are written to `web/.mail`. For payments, add a Paystack **test** key; live keys are refused outside production. Locally nothing calls the cron endpoint, so run it by hand to see the scheduled work:
 
 ```sh
 curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3104/api/cron/tick
 ```
 
-To deploy, see [Vercel and Supabase](docs/deploy-vercel-supabase.md) or [one server with Docker](docs/DEPLOY.md).
+To deploy, see [Vercel, Neon and GitHub Actions](docs/deploy-vercel-neon.md) or [one server with Docker](docs/DEPLOY.md).
 
 ## Tests
 
@@ -91,4 +92,4 @@ CI runs the suites for `web/` and `api/`, dependency audits, lint, type checks, 
 
 ## Status
 
-Complete in code, not deployed yet. Still to do by hand: create the Supabase and Vercel projects, work through the [deploy checklist](docs/deploy-vercel-supabase.md#7-check-before-sharing-the-link), and test camera and offline scanning on a real phone. Known open items are at the end of [docs/SECURITY.md](docs/SECURITY.md).
+Complete in code, not deployed yet. Still to do by hand: create the Neon and Vercel projects, add the schedule's two GitHub settings, work through the [deploy checklist](docs/deploy-vercel-neon.md#7-check-before-sharing-the-link), and test camera and offline scanning on a real phone. Known open items are at the end of [docs/SECURITY.md](docs/SECURITY.md).

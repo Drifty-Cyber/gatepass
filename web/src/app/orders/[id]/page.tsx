@@ -10,7 +10,7 @@ import { getOrder } from "@/server/checkout/orders";
 import { attempt } from "@/server/errors";
 import { clientIp } from "@/server/http/client-ip";
 import { cancelHold, payForOrder } from "./actions";
-import { CancelHoldButton, HoldCountdown, PayButton } from "./hold-controls";
+import { CancelHoldButton, CheckAgain, HoldCountdown, PayButton } from "./hold-controls";
 
 // Reads the buyer's cookie and must 404 for orders that are not theirs, so
 // the lookup runs before streaming starts (same reasoning as the event page).
@@ -35,7 +35,7 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   }
   const order = result.data;
 
-  const checking = payment === "checking" && order.status === "pending";
+  const checking = payment === "checking" && (order.status === "pending" || order.status === "expired") && order.payment_status === "initialized";
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:py-16">
@@ -54,8 +54,9 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
 
         {checking && (
           <Notice tone="info">
-            We are still confirming your payment with Paystack. This page will show your tickets once it clears; you
-            can safely refresh. You will not be charged twice.
+            We are still confirming your payment with Paystack. This page checks by itself for a few minutes
+            and will show your tickets once it clears. You will not be charged twice.
+            <CheckAgain />
           </Notice>
         )}
 
