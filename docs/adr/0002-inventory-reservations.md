@@ -1,6 +1,6 @@
 # ADR 0002: Hold stock with a conditional UPDATE, not a check-then-write
 
-Status: accepted (M2)
+Status: accepted (M2). The class and endpoint names are from the first, Laravel version; the decision still holds in the Next.js app ([ADR 0006](0006-nextjs-backend-on-postgres.md))
 
 ## Context
 

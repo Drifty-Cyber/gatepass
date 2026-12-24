@@ -1,6 +1,6 @@
 # ADR 0003: Paystack verify decides; three paths, one lock
 
-Status: accepted (M3)
+Status: accepted (M3). The class and endpoint names are from the first, Laravel version; the decision still holds in the Next.js app ([ADR 0006](0006-nextjs-backend-on-postgres.md))
 
 ## Context
 

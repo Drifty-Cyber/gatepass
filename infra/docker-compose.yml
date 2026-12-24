@@ -4,7 +4,6 @@
 #   docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --build
 #
 # Only Caddy publishes ports. The app and Postgres are on a private network.
-# The Laravel stack this replaces is in api/ (see api/Dockerfile and git history).
 
 name: gatepass
 

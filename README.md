@@ -33,6 +33,8 @@ flowchart LR
 - **The database is closed to browsers.** The app uses no data API, tables live in their own schema where browser roles have no grants, and row level security is on.
 - **Scanner phones** get a scan-only token per event and work offline from IndexedDB.
 
+There is no public JSON API. Outsiders can call only `POST /api/webhooks/paystack` (HMAC signature) and `/api/cron/tick` (bearer secret).
+
 ## Features
 
 - Organisers: sign up with email code, create events and ticket types, publish, cancel, invite gate staff by email, see sales, revenue, orders and a live check-in counter.
@@ -57,7 +59,6 @@ Next.js 16 (React 19, TypeScript, Tailwind), PostgreSQL 17, `pg`, Zod · Vitest 
 | `web/tests` | Backend tests on real Postgres, including races between separate processes |
 | `infra/` | Docker Compose stack for one server |
 | `docs/` | ADRs, [security](docs/SECURITY.md), deploy guides, [demo script](docs/DEMO.md) |
-| `api/` | The original Laravel API, kept for reference. The app no longer uses it |
 
 ## Run it
 
@@ -88,8 +89,10 @@ cd web && npm test             # everything; the backend tests need Postgres
 cd web && npm run test:unit    # offline scanning, IndexedDB and signature checks only
 ```
 
-CI runs the suites for `web/` and `api/`, dependency audits, lint, type checks, the production build and the Docker image builds.
+CI runs the tests, a dependency audit, lint, type checks, the production build and the Docker image build.
 
 ## Status
+
+The first version had a Laravel API; the last commit that contains it is `6305921`.
 
 Complete in code, not deployed yet. Still to do by hand: create the Neon and Vercel projects, add the schedule's two GitHub settings, work through the [deploy checklist](docs/deploy-vercel-neon.md#7-check-before-sharing-the-link), and test camera and offline scanning on a real phone. Known open items are at the end of [docs/SECURITY.md](docs/SECURITY.md).

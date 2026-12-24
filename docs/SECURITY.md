@@ -32,7 +32,7 @@ How Gatepass protects money, tickets and people's data, and what is still open.
 | Rate-limit bypass via proxy | `X-Forwarded-For` trusted only on Vercel or for `TRUSTED_PROXY_HOPS` proxies; production refuses to work without either | Security tests |
 | Live keys on dev machines | The server refuses non-`sk_test_` Paystack keys outside production, including Vercel previews | Payment tests |
 | Clickjacking, sniffing | `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` on every response | Browser checks |
-| Vulnerable dependencies | `composer audit` and `npm audit` in CI | CI |
+| Vulnerable dependencies | `npm audit` in CI | CI |
 
 ## Content Security Policy
 

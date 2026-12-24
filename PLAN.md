@@ -8,23 +8,13 @@ The portfolio goal is to show senior-level handling of concurrency, payments rel
 
 | Layer | Choice |
 |---|---|
-| API | Laravel 13, PHP 8.4, PostgreSQL |
-| Queues and cache | Redis, Laravel Horizon |
-| Web (organiser and buyer) | Next.js 16, TypeScript |
+| App and backend | Next.js 16, TypeScript, server actions |
+| Database, jobs and rate limits | PostgreSQL, `pg` |
 | Scanner | PWA (service worker, IndexedDB) |
-| Real-time | Laravel Reverb (live check-in counter) |
-| Infra | Docker Compose locally, GitHub Actions CI, AWS later |
-| Testing | Pest (API), Vitest/Playwright (web), k6 (load) |
+| Hosting | Vercel and Neon, or Docker Compose; GitHub Actions for CI and the schedule |
+| Testing | Vitest on real Postgres, with races between separate processes |
 
-Repo layout (monorepo):
-
-```
-Gatepass/
-  api/        Laravel API
-  web/        Next.js organiser + buyer app, scanner PWA route
-  infra/      docker compose, k6 scripts, deploy config
-  docs/       architecture, ADRs, load-test results
-```
+The first version was a Laravel API with Redis, Horizon and Reverb. The milestones M0 to M7 below describe it; the migration section describes what replaced it.
 
 ## MVP features
 
@@ -62,7 +52,7 @@ SET reserved = reserved + :qty
 WHERE id = :id AND sold + reserved + :qty <= capacity
 ```
 
-Zero rows updated means sold out. Reservations expire after 15 minutes and an expiry job releases them. On payment, reserved moves to sold in the same transaction that issues the tickets. Proof: a k6 test with 500 concurrent buyers for 100 tickets sells exactly 100.
+Zero rows updated means sold out. Reservations expire after 15 minutes and an expiry job releases them. On payment, reserved moves to sold in the same transaction that issues the tickets. Proof: 60 buyers racing from separate processes for 20 seats never oversell.
 
 ### 2. Money taken but no ticket issued
 
@@ -99,7 +89,7 @@ Before doors open, each device downloads the event's ticket manifest into Indexe
 
 ## Migration: Laravel API into Next.js
 
-One Next.js deployable with Postgres on Neon (ADRs 0006 and 0007). `api/` stays in place and working until the new backend has been reviewed.
+One Next.js deployable with Postgres on Neon (ADRs 0006 and 0007). The Laravel code was removed once this was done and reviewed; it is in git history up to `6305921`.
 
 - [x] 0. ADR, foundation, schema, test harness on real Postgres
 - [x] 1. Accounts, email codes, sessions, events, ticket types, staff and invitations

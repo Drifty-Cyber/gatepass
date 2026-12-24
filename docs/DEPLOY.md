@@ -21,7 +21,3 @@ Internet ──443──▶ Caddy ──▶ web (Next.js: pages and backend) ─
    ```
 
 The dashboard counter refreshes every 20 seconds while it is on screen.
-
-## The Laravel version
-
-`api/` still holds the original Laravel API, with its Dockerfile, tests, k6 load test (`infra/load/`) and Render image (`infra/render/`). The web app no longer calls it. Its Compose stack is in git history before the Next.js migration.
