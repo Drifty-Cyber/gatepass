@@ -12,11 +12,13 @@ import { sql } from "@/server/db/sql";
 import { AppError } from "@/server/errors";
 import { runDueJobs } from "@/server/jobs/queue";
 import { confirmPayment } from "@/server/payments/confirm";
+import { startPayment } from "@/server/payments/start";
 
 export type Task =
   | { do: "reserve"; eventId: number; items: [number, number][]; email: string; key: string }
   | { do: "release"; orderId: string; to: "expired" | "cancelled" }
   | { do: "confirm"; paymentId: number }
+  | { do: "pay"; orderId: string }
   | { do: "churn"; eventId: number; typeIds: number[]; email: string; rounds: number }
   | { do: "jobs" }
   | { do: "scan"; deviceId: number; payload: string }
@@ -46,6 +48,16 @@ async function prepare(task: Task): Promise<() => Promise<string>> {
       ))!;
       const paid = { reference: row.reference, status: "success", amountKobo: row.amount_kobo, currency: row.currency, transactionId: "999", channel: "card", paidAt: new Date() };
       return () => confirmPayment(task.paymentId, row.order_id, paid);
+    }
+    case "pay": {
+      const id = `${process.pid}-${task.orderId}`;
+      globalThis.fetch = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return new Response(JSON.stringify({ status: true, data: { authorization_url: `https://checkout.paystack.com/${process.pid}` } }));
+      };
+      const before = await db.row(sql`SELECT id FROM ${T.payments} WHERE order_id = ${task.orderId}`);
+      if (before) throw new Error(`Order already has a payment: ${id}`);
+      return async () => ((await startPayment(task.orderId))?.endsWith(`/${process.pid}`) ? "started" : "existing");
     }
     case "churn": {
       const event = await eventRow(task.eventId);

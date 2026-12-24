@@ -71,6 +71,17 @@ describe("starting a payment", () => {
     }
   });
 
+  it("refuses politely when the payment reference is taken in the same instant", async () => {
+    // What a losing click meets when it reaches the reference index first:
+    // the reference exists, but no row for this order was there to conflict with.
+    const [{ order }, other] = [await heldOrder(), await heldOrder()];
+    await db.run(sql`INSERT INTO ${T.payments} (order_id, provider, reference, amount_kobo, currency, status)
+      VALUES (${other.order.id}, 'paystack', ${order.reference}, 100, 'NGN', 'initializing')`);
+    expect(await refused(startPayment(order.id))).toMatchObject({ status: 409, code: "payment_in_progress" });
+    expect(paystack.count("initialize")).toBe(0);
+    expect(await countRows("payments")).toBe(1);
+  });
+
   it("gives the buyer time on Paystack by extending a nearly lapsed hold", async () => {
     const { order } = await heldOrder();
     await db.run(sql`UPDATE ${T.orders} SET expires_at = now() + interval '2 minutes' WHERE id = ${order.id}`);

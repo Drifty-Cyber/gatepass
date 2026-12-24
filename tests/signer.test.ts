@@ -53,6 +53,23 @@ describe("ticket signatures", () => {
     }
   });
 
+  it("accepts one spelling of a signature, on the server and on the phone", async () => {
+    const event = await makeEvent();
+    const { tickets } = await makeTickets(event, 20);
+    const key = await phoneKey(event.id);
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+    for (const { payload } of tickets) expect(payload).toMatch(/[AQgw]$/);
+    const { payload } = tickets[0];
+    const bytes = (text: string) => Buffer.from(text.split(".")[4], "base64url").toString("hex");
+    const others = [...alphabet].map((last) => payload.slice(0, -1) + last).filter((text) => text !== payload && bytes(text) === bytes(payload));
+    expect(others).toHaveLength(15);
+    for (const text of others) {
+      expect(await verifyPayload(text)).toBeNull();
+      expect((await checkTicketCode(text, event.id, key)).ok).toBe(false);
+    }
+  });
+
   it("uses a separate key for each event", async () => {
     const a = await makeEvent();
     const b = await makeEvent();

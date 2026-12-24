@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { randomString, safeEqual, sha256 } from "@/server/crypto";
 import { db, type Db, T } from "@/server/db/client";
 import type { UserRow } from "@/server/db/rows";
@@ -40,13 +41,21 @@ export async function findSession(token: unknown): Promise<Session | null> {
 /**
  * The signed-in person, or 401. A scanner device token is refused here: it can
  * scan for one event and nothing else.
+ *
+ * A page asks many services, and each one checks the session. React's cache()
+ * makes that one check and one hit on the account's limit per page render. It
+ * lives only as long as that render, so nothing is shared between requests or
+ * people. Actions and route handlers are not renders: there every call counts.
+ * A full page load is rendered twice, the second time for Next's prefetch
+ * cache; pages call connection() first, which ends that one before it gets here.
+ * Roles are not remembered; each service still checks those itself.
  */
-export async function requireUser(token: unknown): Promise<Session> {
+export const requireUser = cache(async (token: unknown): Promise<Session> => {
   const session = await findSession(token);
   if (!session || session.ability !== "*") throw unauthenticated();
   await rateLimit(...limits.account(session.user.id));
   return session;
-}
+});
 
 /**
  * Creating things and granting access need a confirmed email, which stops

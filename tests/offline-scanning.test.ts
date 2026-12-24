@@ -100,6 +100,16 @@ describe("ticket manifest", () => {
     await expect(manifest(token, "yesterday'; --")).rejects.toMatchObject({ status: 422 });
     expect((await manifest(token, "")).full).toBe(true);
   });
+
+  it("rejects times the database cannot read, and accepts any offset", async () => {
+    const token = await device(await makeEvent());
+    for (const since of ["0000-01-01T00:00:00Z", "0001-01-01T00:00:00+23:59", "1969-12-31T23:59:59Z", "9999-12-31T23:59:59-23:59"]) {
+      await expect(manifest(token, since), since).rejects.toMatchObject({ status: 422 });
+    }
+    for (const since of ["1970-01-01T00:00:00Z", "2026-12-24T10:00:00+23:59", "9999-12-31T23:59:59Z"]) {
+      expect((await manifest(token, since)).full, since).toBe(false);
+    }
+  });
 });
 
 describe("syncing offline scans", () => {

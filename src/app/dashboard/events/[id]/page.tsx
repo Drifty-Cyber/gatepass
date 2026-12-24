@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
+import { RefusalNotice } from "@/components/error-notice";
 import { formatEventDate, formatPrice } from "@/lib/format";
 import { readSession } from "@/lib/session";
 import { attempt } from "@/server/errors";
@@ -20,6 +22,7 @@ export const metadata: Metadata = {
 };
 
 export default async function EventDashboardPage({ params, searchParams }: PageProps<"/dashboard/events/[id]">) {
+  await connection(); // Once per request: see requireUser.
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id < 1) notFound();
   const { q } = await searchParams;
@@ -31,7 +34,8 @@ export default async function EventDashboardPage({ params, searchParams }: PageP
   const eventResult = await attempt(() => getEvent(token, id));
   if (!eventResult.ok) {
     if (eventResult.error.status === 401) redirect(`/login?next=/dashboard/events/${id}`);
-    notFound();
+    if (eventResult.error.status === 404) notFound();
+    return <RefusalNotice error={eventResult.error} />;
   }
   const event = eventResult.data;
   if (event.my_role !== "owner" && event.my_role !== "manager") {

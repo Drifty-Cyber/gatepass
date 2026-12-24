@@ -89,6 +89,31 @@ describe("accepting webhooks", () => {
   });
 });
 
+describe("text the database cannot store", () => {
+  it.each([
+    ["a NUL in the reference", { event: "charge.success", data: { reference: "GP-\0" } }],
+    ["a NUL in the event", { event: "charge\0success", data: { reference: "GP-X" } }],
+    ["a NUL in a refund's reference", { event: "refund.processed", data: { transaction_reference: "\0" } }],
+    ["a NUL in a nested reference", { event: "refund.failed", data: { transaction: { reference: "GP\0" } } }],
+    ["half an emoji", { event: "charge.success", data: { reference: "GP-\ud83d" } }],
+  ])("answers 400 for %s, even when signed", async (_name, payload) => {
+    expect((await send(JSON.stringify(payload))).status).toBe(400);
+    expect(await countRows("webhook_events")).toBe(0);
+  });
+
+  it("does not lose a payment over a field that is never stored", async () => {
+    const { order } = await awaiting();
+    expect((await send(charge(order.reference, { customer: { first_name: "A\0" }, metadata: "\ud83d" }))).status).toBe(200);
+    await runDueJobs();
+    expect(await orderStatus(order.id)).toBe("paid");
+  });
+
+  it("keeps only the reference, wherever a refund carries it", async () => {
+    await send(JSON.stringify({ event: "refund.processed", data: { transaction: { reference: "GP-N", customer: "x" }, reference: { a: 1 } } }));
+    expect((await fresh<{ payload: unknown }>("webhook_events", 1)).payload).toEqual({ data: { transaction_reference: "GP-N" } });
+  });
+});
+
 describe("processing webhooks", () => {
   it("issues tickets from charge.success after checking with Paystack", async () => {
     const { order } = await awaiting();

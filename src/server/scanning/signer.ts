@@ -9,7 +9,9 @@ import { sql } from "@/server/db/sql";
  *
  * Format: GP1.<ticket id>.<event id>.<key id>.<signature>
  *   - ticket id: the UUID's 16 bytes, base64url (22 chars)
- *   - signature: Ed25519 over everything before it (86 chars)
+ *   - signature: Ed25519 over everything before it, base64url (86 chars). The
+ *     last character carries two bits, so only A, Q, g and w can end one. Any
+ *     other would decode to the same signature: a second text for one ticket.
  *
  * Each event has its own key pair. Scanners get the public key so they can
  * reject forged tickets with no network; only the server can create valid
@@ -17,7 +19,7 @@ import { sql } from "@/server/db/sql";
  * atomic status change at the gate does that.
  */
 const VERSION = "GP1";
-const PAYLOAD = /^GP1\.([A-Za-z0-9_-]{22})\.(\d{1,12})\.([a-z0-9]{10})\.([A-Za-z0-9_-]{86})$/;
+const PAYLOAD = /^GP1\.([A-Za-z0-9_-]{22})\.(\d{1,12})\.([a-z0-9]{10})\.([A-Za-z0-9_-]{85}[AQgw])$/;
 const KEY_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
 const SECRET_CONTEXT = "event_signing_keys.secret_key";
 /** DER wrapper that turns a raw 32-byte Ed25519 seed into a PKCS#8 key. */

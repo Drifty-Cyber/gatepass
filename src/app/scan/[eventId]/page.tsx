@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
+import { RefusalNotice } from "@/components/error-notice";
 import { readDeviceToken, readSession } from "@/lib/session";
 import { attempt } from "@/server/errors";
 import { getEvent } from "@/server/events/events";
@@ -17,6 +19,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ScanEventPage({ params }: PageProps<"/scan/[eventId]">) {
+  await connection(); // Once per request: see requireUser.
   const eventId = Number((await params).eventId);
   if (!Number.isSafeInteger(eventId) || eventId < 1) {
     notFound();
@@ -42,7 +45,14 @@ export default async function ScanEventPage({ params }: PageProps<"/scan/[eventI
   const session = await readSession();
   const result = session ? await attempt(() => getEvent(session, eventId)) : null;
   if (!result || (!result.ok && result.error.status === 401)) redirect(`/login?next=/scan/${eventId}`);
-  if (!result.ok) notFound();
+  if (!result.ok) {
+    if (result.error.status === 404) notFound();
+    return (
+      <main className="mx-auto w-full max-w-xl flex-1 px-4 py-10">
+        <RefusalNotice error={result.error} />
+      </main>
+    );
+  }
   const event = result.data;
 
   return (

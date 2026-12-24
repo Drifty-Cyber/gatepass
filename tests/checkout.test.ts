@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { reserveTickets as reserveAction } from "@/app/e/[slug]/actions";
 import { UUID_PATTERN } from "@/lib/types";
 import { cancelOrder, createOrder, getOrder, payForOrder, verifyOrder } from "@/server/checkout/orders";
 import { expireReservations, releaseReservation } from "@/server/checkout/release";
@@ -327,5 +328,17 @@ describe("expiring holds", () => {
     await expireReservations();
     await buy(event, one(type, 2), { input: { buyer_email: "second@example.com" } });
     expect((await stock(type)).reserved).toBe(2);
+  });
+});
+
+describe("the checkout form's action", () => {
+  it.each([undefined, null, "x", {}, [1]])("answers with a form error when the form is %j", async (form) => {
+    expect(await reserveAction("some-event", { status: "idle" }, form as unknown as FormData)).toMatchObject({ status: "error", keepKey: false });
+  });
+
+  it("does not accept a slug that is not text", async () => {
+    const form = new FormData();
+    form.set("idempotency_key", "a".repeat(20));
+    expect(await reserveAction(undefined as unknown as string, { status: "idle" }, form)).toMatchObject({ status: "error", keepKey: false });
   });
 });

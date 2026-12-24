@@ -27,12 +27,14 @@ const MAX_TICKETS = 20;
  * Server Functions are public endpoints, so every field is re-validated here
  * even though createOrder validates again.
  */
-export async function reserveTickets(slug: string, _prev: CheckoutState, formData: FormData): Promise<CheckoutState> {
+export async function reserveTickets(slug: string, _prev: CheckoutState, submitted: FormData): Promise<CheckoutState> {
+  // A hand-made request can leave the form out, or send something else.
+  const formData = submitted instanceof FormData ? submitted : new FormData();
   const key = String(formData.get("idempotency_key") ?? "");
   const buyerName = String(formData.get("buyer_name") ?? "").trim();
   const buyerEmail = String(formData.get("buyer_email") ?? "").trim();
 
-  if (!SLUG_PATTERN.test(slug) || !KEY_PATTERN.test(key)) {
+  if (typeof slug !== "string" || !SLUG_PATTERN.test(slug) || !KEY_PATTERN.test(key)) {
     return { status: "error", message: "This form has expired. Please reload the page.", keepKey: false };
   }
 

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { RefusalNotice } from "@/components/error-notice";
 import { formatEventDate } from "@/lib/format";
 import { readSession } from "@/lib/session";
 import type { DashboardEvent } from "@/lib/types";
@@ -21,11 +23,15 @@ const STATUS_STYLES: Record<DashboardEvent["status"], string> = {
 };
 
 export default async function DashboardPage() {
+  await connection(); // Once per request: see requireUser.
   const token = await readSession();
   if (!token) redirect("/login?next=/dashboard");
 
   const result = await attempt(() => listEvents(token));
-  if (!result.ok) redirect("/login?next=/dashboard");
+  if (!result.ok) {
+    if (result.error.status === 401) redirect("/login?next=/dashboard");
+    return <RefusalNotice error={result.error} />;
+  }
 
   const events = result.data.data.filter((e) => e.my_role === "owner" || e.my_role === "manager");
 

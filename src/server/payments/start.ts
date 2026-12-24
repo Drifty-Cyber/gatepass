@@ -41,12 +41,17 @@ export async function startPayment(orderId: string): Promise<string | null> {
   }
   if (!paystackConfigured()) throw paymentsUnavailable();
 
-  const claim = await db.row<{ id: number; reference: string }>(sql`
-    INSERT INTO ${T.payments} AS p (order_id, provider, reference, amount_kobo, currency, status)
-    VALUES (${order.id}, 'paystack', ${order.reference}, ${order.total_kobo}, ${order.currency}, 'initializing')
-    ON CONFLICT (order_id) DO UPDATE SET updated_at = now(), reference = ${`${order.reference}-${randomString(4, "23456789ABCDEFGHJKLMNPQRSTUVWXYZ")}`}
-      WHERE p.status = 'initializing' AND p.updated_at < now() - make_interval(secs => ${STALE_CLAIM_SECONDS})
-    RETURNING id, reference`);
+  // No conflict target: requests at the same instant can collide on the unique
+  // reference as well as on order_id, and either means another one was first.
+  const claim =
+    (await db.row<{ id: number; reference: string }>(sql`
+      INSERT INTO ${T.payments} (order_id, provider, reference, amount_kobo, currency, status)
+      VALUES (${order.id}, 'paystack', ${order.reference}, ${order.total_kobo}, ${order.currency}, 'initializing')
+      ON CONFLICT DO NOTHING RETURNING id, reference`)) ??
+    (await db.row<{ id: number; reference: string }>(sql`
+      UPDATE ${T.payments} SET updated_at = now(), reference = ${`${order.reference}-${randomString(4, "23456789ABCDEFGHJKLMNPQRSTUVWXYZ")}`}
+      WHERE order_id = ${order.id} AND status = 'initializing' AND updated_at < now() - make_interval(secs => ${STALE_CLAIM_SECONDS})
+      RETURNING id, reference`));
 
   if (!claim) {
     const payment = await db.row<PaymentRow>(sql`SELECT * FROM ${T.payments} WHERE order_id = ${order.id}`);

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { RefusalNotice } from "@/components/error-notice";
 import { formatEventDate } from "@/lib/format";
 import { readSession } from "@/lib/session";
 import { attempt } from "@/server/errors";
@@ -15,11 +17,17 @@ export const metadata: Metadata = {
 };
 
 export default async function ScanHome() {
+  await connection(); // Once per request: see requireUser.
   const token = await readSession();
   const events = token ? await attempt(() => listEvents(token)) : null;
 
-  if (!events?.ok) {
-    redirect("/login?next=/scan");
+  if (!events || (!events.ok && events.error.status === 401)) redirect("/login?next=/scan");
+  if (!events.ok) {
+    return (
+      <main className="mx-auto w-full max-w-xl flex-1 px-4 py-10">
+        <RefusalNotice error={events.error} />
+      </main>
+    );
   }
 
   // The server refuses devices for finished events, so only the status is filtered here.

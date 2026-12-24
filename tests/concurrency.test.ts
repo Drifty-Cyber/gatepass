@@ -102,6 +102,19 @@ describe.sequential("races between separate processes", { timeout: 60_000 }, () 
     expect(["expired", "cancelled"]).toContain(await status(order.id));
   });
 
+  it("starts one payment per order when first clicks on Pay race", async () => {
+    const event = await makeEvent();
+    const type = await makeType(event, { capacity: 100 });
+    const orders = await Promise.all(times(20, () => makeOrder(event, { [type.id]: 1 })));
+
+    const outcomes = tally(await race(times(6, () => orders.map((order): Task => ({ do: "pay", orderId: order.id })))));
+
+    // The rest either lost the claim or came after the page was ready. No crash.
+    expect(Object.keys(outcomes).filter((o) => !["started", "existing", "payment_in_progress"].includes(o))).toEqual([]);
+    expect(outcomes.started).toBe(20);
+    expect(await countRows("payments")).toBe(20);
+  });
+
   it("issues tickets once when 15 confirmations arrive together", async () => {
     const event = await makeEvent();
     const type = await makeType(event, { capacity: 10 });

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { RefusalNotice } from "@/components/error-notice";
 import { TicketQr } from "@/components/ticket-qr";
 import { formatEventDate, formatPrice } from "@/lib/format";
 import { readOrderToken } from "@/lib/order-cookie";
@@ -22,6 +24,7 @@ export const metadata: Metadata = {
 };
 
 export default async function OrderPage({ params, searchParams }: PageProps<"/orders/[id]">) {
+  await connection(); // Once per request: see requireUser.
   const { id } = await params;
   const { payment } = await searchParams;
   const token = await readOrderToken(id);
@@ -31,7 +34,11 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
   const result = await attempt(() => getOrder(id, token, ip));
   if (!result.ok) {
     if (result.error.status === 404) notFound();
-    throw new Error(result.error.message);
+    return (
+      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:py-16">
+        <RefusalNotice error={result.error} />
+      </main>
+    );
   }
   const order = result.data;
 

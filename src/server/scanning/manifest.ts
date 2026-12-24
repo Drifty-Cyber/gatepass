@@ -5,7 +5,16 @@ import { sql, empty } from "@/server/db/sql";
 import { eventSummary, iso, requireDevice, signingKey } from "@/server/scanning/devices";
 import { parse } from "@/server/validate";
 
-const query = z.object({ since: z.iso.datetime({ offset: true, error: "That cursor is not a valid time." }).nullable() });
+const BAD_CURSOR = "That cursor is not a valid time.";
+/** The year 10000. Postgres cannot read every time that JavaScript can, such as the year 0. */
+const LATEST_MS = 253_402_300_800_000;
+const query = z.object({
+  since: z.iso
+    .datetime({ offset: true, error: BAD_CURSOR })
+    .transform((value) => new Date(value))
+    .refine((date) => date.getTime() >= 0 && date.getTime() < LATEST_MS, BAD_CURSOR)
+    .nullable(),
+});
 
 type Row = { id: string; type_id: number; status: "valid" | "used" | "void"; used_at: Date | null; used_by: string | null; buyer_name: string };
 

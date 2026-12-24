@@ -6,8 +6,9 @@ import * as ed from "@noble/ed25519";
  * Mirrors src/server/scanning/signer.ts: GP1.<ticket id>.<event id>.<key id>.<signature>,
  * where the signature is Ed25519 over everything before it. Only the server
  * holds the private key, so a valid signature means the server issued this code.
+ * It ends in A, Q, g or w, as every real one does (see signer.ts).
  */
-const PAYLOAD_PATTERN = /^GP1\.([A-Za-z0-9_-]{22})\.(\d{1,12})\.([a-z0-9]{10})\.([A-Za-z0-9_-]{86})$/;
+const PAYLOAD_PATTERN = /^GP1\.([A-Za-z0-9_-]{22})\.(\d{1,12})\.([a-z0-9]{10})\.([A-Za-z0-9_-]{85}[AQgw])$/;
 
 export type SigningKey = { keyId: string; publicKey: string };
 

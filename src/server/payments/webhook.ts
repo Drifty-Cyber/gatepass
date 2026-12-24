@@ -36,11 +36,16 @@ export async function receivePaystackWebhook(raw: Uint8Array, signature: string 
     throw new AppError(400, "Malformed payload.");
   }
 
+  const data = keep(payload.data);
+  if ([payload.event, ...Object.values(data)].some((value) => value !== undefined && UNSTORABLE.test(value))) {
+    throw new AppError(400, "Malformed payload.");
+  }
+
   const hash = sha256(raw);
   await transaction(async (tx) => {
     await tx.run(sql`
       INSERT INTO ${T.webhook_events} (provider, event_type, body_hash, payload)
-      VALUES ('paystack', ${String(payload.event).slice(0, 60)}, ${hash}, ${JSON.stringify(keep(payload.data as Record<string, unknown>))}::jsonb)
+      VALUES ('paystack', ${String(payload.event).slice(0, 60)}, ${hash}, ${JSON.stringify({ data })}::jsonb)
       ON CONFLICT (body_hash) DO NOTHING`);
     // A repeat of something already processed is ignored. A repeat of
     // something still waiting makes sure a job exists for it.
@@ -93,10 +98,14 @@ function refundReference(data: Record<string, unknown>): string {
  * Only what processing needs. The full body carries card and customer details,
  * and we ask Paystack for the facts anyway.
  */
-function keep(data: Record<string, unknown>) {
-  const nested = isRecord(data.transaction) ? { transaction: { reference: (data.transaction as Record<string, unknown>).reference } } : {};
-  return { data: { reference: data.reference, transaction_reference: data.transaction_reference, ...nested } };
+function keep(data: Record<string, unknown>): { reference?: string; transaction_reference?: string } {
+  const nested = isRecord(data.transaction) ? data.transaction.reference : undefined;
+  return { reference: text(data.reference), transaction_reference: text(data.transaction_reference) ?? text(nested) };
 }
+
+const text = (value: unknown): string | undefined => (typeof value === "string" || typeof value === "number" ? String(value) : undefined);
+/** Valid in JSON, but Postgres cannot store them: the NUL character and half of a surrogate pair. */
+const UNSTORABLE = /[\0\p{Cs}]/u;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
