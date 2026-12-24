@@ -12,8 +12,8 @@ import { clientIp } from "@/server/http/client-ip";
 import { cancelHold, payForOrder } from "./actions";
 import { CancelHoldButton, CheckAgain, HoldCountdown, PayButton } from "./hold-controls";
 
-// Reads the buyer's cookie and must 404 for orders that are not theirs, so
-// the lookup runs before streaming starts (same reasoning as the event page).
+// Reads the buyer's cookie, so it may block. Orders that are not theirs show the
+// not-found page (with status 200, for the reason given on the event page).
 export const instant = false;
 
 export const metadata: Metadata = {

@@ -148,9 +148,9 @@ export function CheckoutForm({ action, tickets, currency, timeZone, canBuy, paym
             </p>
           )}
 
-          {!paymentsAvailable && (
+          {!paymentsAvailable && tickets.some((t) => t.price_kobo > 0) && (
             <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-              Checkout is unavailable: online payments are not set up on this site yet. Free tickets can still be claimed.
+              Paid tickets are unavailable: online payments are not set up on this site yet. Free tickets can still be claimed.
             </p>
           )}
 

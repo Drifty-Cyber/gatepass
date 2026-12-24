@@ -104,6 +104,7 @@ const GIVE_UP_MS = 12_000;
 /** Past this, a frozen function or a sleeping database may have cut the connection. */
 const TRUST_IDLE_MS = 3000;
 const PING_TIMEOUT_MS = 3000;
+/** Times are from performance.now(): Next refuses Date.now() here while it prerenders a page that reads the database. */
 const lastUsed = new WeakMap<pg.PoolClient, number>();
 
 /** Refusals that another try cannot change: wrong login or database, quota used up, bad certificate. */
@@ -127,25 +128,25 @@ async function answers(client: pg.PoolClient): Promise<boolean> {
  * has, nothing is ever repeated.
  */
 async function acquire(): Promise<pg.PoolClient> {
-  const started = Date.now();
+  const started = performance.now();
   for (let failures = 0; ; ) {
     let client: pg.PoolClient;
     try {
       client = await pool().connect();
     } catch (error) {
-      if (failures >= RETRY_AFTER_MS.length || Date.now() - started > GIVE_UP_MS || permanent(error)) throw error;
+      if (failures >= RETRY_AFTER_MS.length || performance.now() - started > GIVE_UP_MS || permanent(error)) throw error;
       await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS[failures++]));
       continue;
     }
     const used = lastUsed.get(client);
-    if (used === undefined || Date.now() - used < TRUST_IDLE_MS || (await answers(client))) return client;
+    if (used === undefined || performance.now() - used < TRUST_IDLE_MS || (await answers(client))) return client;
     // Dropped, not counted as a failure: the pool holds only a few of these.
     client.release(true);
   }
 }
 
 function release(client: pg.PoolClient, broken?: Error): void {
-  lastUsed.set(client, Date.now());
+  lastUsed.set(client, performance.now());
   client.release(broken);
 }
 

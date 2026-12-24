@@ -245,9 +245,19 @@ describe("a database that was asleep", () => {
     // A frozen function finds out only when it next writes to the socket.
     vi.spyOn(client, "query").mockImplementation((async () => { throw new Error("Connection terminated unexpectedly"); }) as never);
     client.release();
-    const later = Date.now() + 60_000;
-    vi.spyOn(Date, "now").mockReturnValue(later);
+    const later = performance.now() + 60_000;
+    vi.spyOn(performance, "now").mockReturnValue(later);
     expect(await db.row(sql`SELECT 3 AS up`)).toEqual({ up: 3 });
+  });
+
+  it("does not read the wall clock, which would break Next's prerendering", async () => {
+    await db.row(sql`SELECT 1 AS up`);
+    const clock = vi.spyOn(Date, "now");
+    await db.row(sql`SELECT 1 AS up`);
+    await transaction((tx) => tx.row(sql`SELECT 1 AS up`));
+    const ours = clock.mock.calls.length;
+    vi.restoreAllMocks();
+    expect(ours).toBe(0);
   });
 
   it("never sends a statement twice", async () => {

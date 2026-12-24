@@ -5,9 +5,9 @@ import { getPublicEvent } from "@/lib/public-event";
 import { reserveTickets } from "./actions";
 import { CheckoutForm } from "./checkout-form";
 
-// The event lookup runs before the response starts, so unknown and draft
-// events return a real 404 status. Streaming it inside <Suspense> would send
-// a 200 with a not-found body. The lookup is cached, so blocking is cheap.
+// The page may block while it looks up the event; the lookup is cached. Next has
+// already sent the empty shell by then, so unknown and draft events show the
+// not-found page with "noindex" but status 200 (see "Status codes" in its docs).
 export const instant = false;
 
 export async function generateMetadata({ params }: PageProps<"/e/[slug]">): Promise<Metadata> {

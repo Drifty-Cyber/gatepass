@@ -4,7 +4,7 @@ The whole app is one Next.js project in `web/`. Neon is its own Postgres databas
 
 ## 1. Neon
 
-1. Create a project for Gatepass alone, on Postgres 17, in a region near your buyers.
+1. Create a project for Gatepass alone, on Postgres 17 or 18, in a region near your buyers.
 2. Set the compute size to **0.25 CU for both minimum and maximum**. Autoscaling uses the free hours faster.
 3. **Connect** button: copy the URL with connection pooling **on** (its host contains `-pooler`) for `DATABASE_URL`, and with it **off** for `DATABASE_MIGRATION_URL`.
 4. Leave the Neon Data API off. The app does not use it.
@@ -70,15 +70,15 @@ What waits for a tick is only what nobody is watching: later retries of an email
 - [ ] `select * from gatepass.jobs` is empty and nothing has `status = 'dead'`.
 - [ ] The dashboard counter says "Updates every 20s" and moves when a ticket is scanned.
 - [ ] Run the schedule by hand; it ends with "Tick done."
-- [ ] Close every Gatepass tab. Neon shows the compute as idle about five minutes after the last tick. Then open an event page: it loads.
+- [ ] Close every Gatepass tab. Neon shows the compute as idle within about ten minutes, if no tick runs in between. Then open an event page: it loads.
 - [ ] On a phone: set up the scanner, go to airplane mode, scan, reconnect, see the upload.
 
 ## The compute budget
 
-Neon Free gives each project 100 CU-hours a month: about 400 running hours at 0.25 CU, out of roughly 730 in a month. The compute sleeps after five quiet minutes, and **when the hours run out the database stops until the next month**, so watch the usage page.
+Neon Free gives each project 100 CU-hours a month: about 400 running hours at 0.25 CU, out of roughly 730 in a month. Neon documents sleep after five quiet minutes. Measured on this project on 24 December 2026, the compute was still awake after 7 minutes and asleep after 8.5. **When the hours run out the database stops until the next month**, so watch the usage page.
 
-- Every tick wakes the database for about five minutes. At 15 minute intervals that alone is up to 245 running hours, or 61 of the 100 CU-hours. If the project gets close to its limit, change the schedule to every 30 minutes, which halves it.
-- That leaves about 155 running hours for visitors. An organiser's dashboard or a scanner that is on screen keeps the database awake; hidden and closed tabs do not. Close dashboards after the event.
+- Every tick therefore keeps the database awake for 7 to 8.5 minutes. **Every 15 minutes, that alone is about 85 to 100 of the 100 CU-hours**, less only because GitHub skips some runs. Every 30 minutes is about 43 to 52, and hourly 21 to 26. To change it, edit the `cron` line in the workflow; `7,37 * * * *` is every 30 minutes.
+- Visitors use the rest. An organiser's dashboard or a scanner that is on screen keeps the database awake; hidden and closed tabs do not. Close dashboards after the event.
 - An external uptime monitor that opens a page reading the database would use up the hours. Do not point one at the app.
 - The first request after a sleep takes a little longer. The app waits for the database and tries again by itself.
 

@@ -4,7 +4,7 @@ Status: accepted. Replaces the hosting choices in points 3, 8 and 9 of ADR 0006.
 
 ## Context
 
-Each app gets its own free database instead of sharing one Supabase project. Neon Free sleeps after five quiet minutes and allows 100 CU-hours a month, about 400 running hours. A call every minute would keep it awake all month and use that up in about 17 days. Neon's own `pg_cron` runs only while the compute is awake, so it cannot wake anything.
+Each app gets its own free database instead of sharing one Supabase project. Neon Free sleeps after five quiet minutes (7 to 8.5 when measured) and allows 100 CU-hours a month, about 400 running hours. A call every minute would keep it awake all month and use that up in about 17 days. Neon's own `pg_cron` runs only while the compute is awake, so it cannot wake anything.
 
 ## Decision
 
@@ -20,7 +20,7 @@ Each app gets its own free database instead of sharing one Supabase project. Neo
 
 ## Consequences
 
-- The ticks alone use up to 61 of the 100 CU-hours. The deploy guide has the arithmetic and what to do near the limit.
+- At 15 minute intervals the ticks alone can use 85 to 100 of the 100 CU-hours; every 30 minutes, about half. The deploy guide has the arithmetic and what to do near the limit.
 - Counting lapsed holds adds one indexed subquery per ticket type to event pages, which are cached for 30 seconds.
 - A function can stay up for a little over a minute when an email fails.
 
@@ -31,4 +31,4 @@ Each app gets its own free database instead of sharing one Supabase project. Neo
 | GitHub delays or drops runs, or stops the schedule after 60 days without activity in a public repository | Nothing a buyer waits for depends on it; daily Vercel call as a backstop; documented |
 | Compute hours run out and the database stops | Budget and settings in the deploy guide. Not prevented by the app: enough traffic, wanted or not, can use the hours up |
 | Neon does not document whether idle connections delay sleep | Connections close after 10 seconds idle, but a frozen function cannot close its own. The deploy checklist includes watching the compute go idle |
-| The pooler cannot be tested without a Neon project | Nothing session-level is used; verify with the checklist |
+| Behaviour through Neon's pooler | Nothing session-level is used. Checked end to end against a real project on 24 December 2026, including the first request after a sleep |
