@@ -21,7 +21,7 @@ flowchart LR
   organiser([Organiser]) --> app
   phone([Gate phone<br/>scanner PWA]) --> app
   paystack([Paystack]) -- signed webhooks --> app
-  cron([GitHub Actions<br/>every 15 minutes]) -- bearer secret --> app
+  cron([GitHub Actions<br/>every 30 minutes]) -- bearer secret --> app
 
   app[Next.js 16 on Vercel<br/>pages, server actions,<br/>webhook, cron] --> pg[(Postgres on Neon<br/>orders, tickets, jobs,<br/>sessions, rate limits)]
   app -- verify, refund --> paystack
@@ -29,7 +29,7 @@ flowchart LR
 
 - **Tokens never reach browser JavaScript.** Sessions, orders and scanner devices each use their own httpOnly cookie.
 - **Reliable work without a queue server.** Emails, webhooks and refunds are rows in a jobs table, written in the same transaction as the change that needs them.
-- **Nothing a buyer waits for needs the schedule.** Lapsed holds go back on sale by their end time, and emails and refunds start right after the request. The 15 minute tick is a safety net, so the free database can sleep in between ([ADR 0007](docs/adr/0007-neon-and-github-schedule.md)).
+- **Nothing a buyer waits for needs the schedule.** Lapsed holds go back on sale by their end time, and emails and refunds start right after the request. The 30 minute tick is a safety net, so the free database can sleep in between ([ADR 0007](docs/adr/0007-neon-and-github-schedule.md)).
 - **The database is closed to browsers.** The app uses no data API, tables live in their own schema where browser roles have no grants, and row level security is on.
 - **Scanner phones** get a scan-only token per event and work offline from IndexedDB.
 

@@ -16,7 +16,7 @@ async function due(name: string, everySeconds: number): Promise<boolean> {
 }
 
 /**
- * The safety net, called every 15 minutes or so. Nothing a buyer waits for
+ * The safety net, called every 30 minutes or so. Nothing a buyer waits for
  * depends on it: lapsed holds are ignored or freed on demand, and emails,
  * webhooks and refunds start right after the request that caused them. Safe to
  * call more often, twice at once, or late: every step claims its work in the
@@ -33,17 +33,18 @@ export async function tick(): Promise<Record<string, unknown>> {
     }
   };
 
+  // Together the budgets stay far below the route's maxDuration.
   await step("expired", () => expireReservations({ budgetMs: 10_000 }));
   // Slightly under five minutes, so a call that is a little early still counts.
   if (await due("reconcile", 290)) {
-    await step("reconciled", () => reconcilePayments({ budgetMs: 15_000 }));
+    await step("reconciled", () => reconcilePayments({ budgetMs: 30_000 }));
     await step("refunds", async () => {
       await requeueStuckRefunds();
       return { settled: await reconcileRefunds(), flagged: await flagFailedRefunds() };
     });
   }
   await step("dead", buryCrashedJobs);
-  await step("jobs", () => runDueJobs({ budgetMs: 15_000 }));
+  await step("jobs", () => runDueJobs({ budgetMs: 30_000 }));
   if (await due("prune", 86_000)) await step("pruned", prune);
   return report;
 }

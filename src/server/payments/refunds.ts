@@ -64,12 +64,12 @@ export async function flagFailedRefunds(): Promise<number> {
 /** Asks about refunds whose result webhook never came. */
 export async function reconcileRefunds(options: { limit?: number; budgetMs?: number } = {}): Promise<number> {
   if (!paystackConfigured()) return 0;
-  const deadline = Date.now() + (options.budgetMs ?? 10_000);
+  const deadline = Date.now() + (options.budgetMs ?? 20_000);
   const waiting = await db.rows<{ id: number; provider_refund_id: string; reference: string }>(sql`
     SELECT r.id, r.provider_refund_id, p.reference FROM ${T.refunds} r JOIN ${T.payments} p ON p.id = r.payment_id
     WHERE r.status = 'submitted' AND r.provider_refund_id IS NOT NULL
       AND r.updated_at <= now() - make_interval(hours => ${CHECK_SUBMITTED_AFTER_HOURS})
-    ORDER BY r.updated_at LIMIT ${options.limit ?? 50}`);
+    ORDER BY r.updated_at LIMIT ${options.limit ?? 100}`);
   let settled = 0;
   for (const refund of waiting) {
     if (Date.now() > deadline) break;

@@ -13,5 +13,5 @@ async function run(request: Request) {
   });
 }
 
-/** The scheduled GitHub workflow calls POST every 15 minutes; Vercel Cron calls GET once a day as a backstop. */
+/** The scheduled GitHub workflow calls POST every 30 minutes; Vercel Cron calls GET once a day as a backstop. */
 export { run as GET, run as POST };

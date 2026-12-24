@@ -8,13 +8,13 @@ import { getEvent } from "@/server/events/events";
 import { eventStats } from "@/server/events/insights";
 import { publicEvent } from "@/server/events/public";
 import { updateTicketType } from "@/server/events/ticket-types";
-import { runJobsAndRetry } from "@/server/jobs/queue";
+import { runDueJobs, runJobsAndRetry } from "@/server/jobs/queue";
 import type { Mail } from "@/server/mail/send";
 import { confirmFreeOrder } from "@/server/payments/confirm";
 import { countRows, fresh, hours, jobsOf, makeEvent, makeOrder, makeType } from "./support/factories";
 import { fakePaystack, heldOrder, lapse, refused, startedPayment, tokenOf } from "./support/paystack";
 
-/** The tick runs every 15 minutes at best. Nothing in this file ever calls it. */
+/** The tick runs every 30 minutes at best. Nothing in this file ever calls it. */
 
 const outbox = vi.hoisted(() => ({ mails: [] as Mail[], failures: 0 }));
 vi.mock("@/server/mail/send", () => ({
@@ -194,6 +194,18 @@ describe("work queued by a request", () => {
     await runJobsAndRetry(sleep);
     expect(waits).toHaveLength(2);
     expect(await jobsOf("mail.tickets")).toMatchObject([{ status: "queued", attempts: 3 }]);
+  });
+
+  it("does not miss a long retry by seconds and wait another half hour for it", async () => {
+    quiet();
+    const { order } = await heldOrder({ price: 0 });
+    await confirmFreeOrder(order.id);
+    await db.run(sql`UPDATE ${T.jobs} SET attempts = 3`);
+    outbox.failures = 1;
+    // One tick fails to send; the next starts a little under 30 minutes later.
+    expect(await runDueJobs()).toEqual({ done: 0, failed: 1 });
+    await sleep(29 * 60_000);
+    expect(await runDueJobs()).toEqual({ done: 1, failed: 0 });
   });
 
   it("sends a refund at once", async () => {

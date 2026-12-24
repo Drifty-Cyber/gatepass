@@ -37,7 +37,7 @@ export async function reconcilePayments(options: { limit?: number; budgetMs?: nu
     SELECT * FROM ${T.payments}
     WHERE created_at <= now() - make_interval(mins => ${MIN_AGE_MINUTES})
       AND (status = 'initialized' OR (status = 'failed' AND created_at > now() - make_interval(hours => ${RECHECK_FAILED_HOURS})))
-    ORDER BY last_checked_at NULLS FIRST, id LIMIT ${options.limit ?? 100}`);
+    ORDER BY last_checked_at NULLS FIRST, id LIMIT ${options.limit ?? 200}`);
   let checked = 0;
   let failures = 0;
 

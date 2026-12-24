@@ -15,6 +15,12 @@ const bash = process.platform === "win32" ? gitBash : "bash";
 const dir = mkdtempSync(join(tmpdir(), "gatepass-cron-"));
 const inDir = (name: string) => join(dir, name).replaceAll("\\", "/");
 
+it("runs every 30 minutes, which the free database hours are planned for", () => {
+  const minutes = /- cron: "([\d,]+) \* \* \* \*"/.exec(workflow)![1].split(",").map(Number);
+  expect(minutes).toHaveLength(2);
+  expect(minutes[1] - minutes[0]).toBe(30);
+});
+
 beforeEach(() => {
   for (const name of ["args", "stdin"]) rmSync(join(dir, name), { force: true });
   // A function wins over the real program wherever that is on the PATH.

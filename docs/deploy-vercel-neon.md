@@ -38,7 +38,7 @@ Run it again whenever a release adds a file to `migrations`, before that release
 
 ## 5. The schedule
 
-[`.github/workflows/cron.yml`](../.github/workflows/cron.yml) calls `/api/cron/tick` every 15 minutes. In the GitHub repository, open **Settings > Secrets and variables > Actions** and add:
+[`.github/workflows/cron.yml`](../.github/workflows/cron.yml) calls `/api/cron/tick` every 30 minutes. In the GitHub repository, open **Settings > Secrets and variables > Actions** and add:
 
 | Kind | Name | Value |
 |---|---|---|
@@ -50,9 +50,9 @@ Until both exist, runs skip without failing. To test, open **Actions > Scheduled
 Limits set by GitHub:
 
 - The schedule runs **only from the default branch**, so nothing happens until the workflow is merged.
-- Runs can start late, and at busy times GitHub drops some. Do not count on exactly 15 minutes.
+- Runs can start late, and at busy times GitHub drops some. Do not count on exactly 30 minutes.
 - In a public repository, GitHub **turns scheduled workflows off after 60 days without repository activity**. Turn it back on from the Actions tab. The daily Vercel cron keeps going.
-- Runs are free in a public repository. In a private one each run is billed as at least one minute, about 2,900 a month, which is more than the free allowance.
+- Runs are free in a public repository. In a private one each run is billed as at least one minute, about 1,460 a month, which is most of a free account's 2,000 and shared with CI.
 
 What waits for a tick is only what nobody is watching: later retries of an email or refund after two quick ones failed, payments whose buyer left and whose webhook was lost, and tidying up. Lapsed holds go back on sale by themselves (see [ADR 0007](adr/0007-neon-and-github-schedule.md)).
 
@@ -77,8 +77,8 @@ What waits for a tick is only what nobody is watching: later retries of an email
 
 Neon Free gives each project 100 CU-hours a month: about 400 running hours at 0.25 CU, out of roughly 730 in a month. Neon documents sleep after five quiet minutes. Measured on this project on 24 December 2026, the compute was still awake after 7 minutes and asleep after 8.5. **When the hours run out the database stops until the next month**, so watch the usage page.
 
-- Every tick therefore keeps the database awake for 7 to 8.5 minutes. **Every 15 minutes, that alone is about 85 to 100 of the 100 CU-hours**, less only because GitHub skips some runs. Every 30 minutes is about 43 to 52, and hourly 21 to 26. To change it, edit the `cron` line in the workflow; `7,37 * * * *` is every 30 minutes.
-- Visitors use the rest. An organiser's dashboard or a scanner that is on screen keeps the database awake; hidden and closed tabs do not. Close dashboards after the event.
+- Every tick therefore keeps the database awake for 7 to 8.5 minutes. **Every 30 minutes, that alone is about 43 to 52 of the 100 CU-hours** (some 1,460 ticks a month at 0.25 CU). Hourly would be 21 to 26, and every 15 minutes 85 to 100, which leaves nothing for visitors. To change it, edit the `cron` line in the workflow; `7 * * * *` is hourly.
+- That leaves visitors roughly 190 to 230 running hours a month. An organiser's dashboard or a scanner that is on screen keeps the database awake; hidden and closed tabs do not. Close dashboards after the event.
 - An external uptime monitor that opens a page reading the database would use up the hours. Do not point one at the app.
 - The first request after a sleep takes a little longer. The app waits for the database and tries again by itself.
 

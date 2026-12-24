@@ -5,8 +5,8 @@ name: Scheduled tick
 # schedule only from the default branch, and may start late or skip a run.
 on:
   schedule:
-    # Off the full hour, when GitHub is busiest.
-    - cron: "7,22,37,52 * * * *"
+    # Every 30 minutes, off the full hour, when GitHub is busiest.
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 # Uses no repository access at all.

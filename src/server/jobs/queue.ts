@@ -8,14 +8,16 @@ export type JobType = "mail.code" | "mail.invitation" | "mail.tickets" | "webhoo
 /**
  * Seconds to wait before each retry. One more try than there are waits. The
  * first two are short enough for the function that queued the job to do them
- * itself; the rest wait for the tick, however long after they are due that is.
+ * itself; the rest wait for the tick, however long after they are due that is. The long
+ * ones end five minutes before a tick, or they would just miss it and wait for
+ * another.
  */
 const BACKOFF: Record<JobType, number[]> = {
   "mail.code": [10, 60, 300],
-  "mail.invitation": [10, 60, 600, 1800],
-  "mail.tickets": [10, 60, 600, 1800],
+  "mail.invitation": [10, 60, 600, 1500],
+  "mail.tickets": [10, 60, 600, 1500],
   "webhook.paystack": [10, 60, 300, 900],
-  "refund.submit": [10, 60, 600, 1800, 3600],
+  "refund.submit": [10, 60, 600, 1500, 3300],
 };
 /** Longer than any job can take (Paystack calls stop after 15 seconds). */
 const LEASE_SECONDS = 120;
