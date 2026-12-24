@@ -1,8 +1,35 @@
-.DS_Store
-Thumbs.db
+# dependencies
+/node_modules
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# secrets: every env file except the examples, and certificates
+.env*
+!.env.example
+*.pem
+*.crt
+*.key
+
+# mail written by the dev server
+.mail/
+
+# vercel
+.vercel
+
+# logs
+*.log
+npm-debug.log*
+
+# local tools and screenshots
+.claude/
 .idea/
 .vscode/
-*.log
-
-# Server secrets for the Docker stack
-infra/.env
+.DS_Store
+Thumbs.db

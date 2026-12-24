@@ -15,7 +15,7 @@ export function clientIp(headers: { get(name: string): string | null }): string 
   const chain = (headers.get("x-forwarded-for") ?? "").split(",").map((part) => part.trim()).filter(Boolean);
   if (process.env.VERCEL) return valid(chain[0]);
   if (isProduction() && !process.env.TRUSTED_PROXY_HOPS) {
-    throw new Error("TRUSTED_PROXY_HOPS is not set. See web/.env.example.");
+    throw new Error("TRUSTED_PROXY_HOPS is not set. See .env.example.");
   }
   const hops = Number(process.env.TRUSTED_PROXY_HOPS ?? 0);
   return Number.isInteger(hops) && hops > 0 ? valid(chain.at(-hops)) : null;

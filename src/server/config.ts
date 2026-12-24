@@ -11,7 +11,7 @@ function text(name: string): string | null {
 
 function required(name: string): string {
   const value = text(name);
-  if (!value) throw new Error(`${name} is not set. See web/.env.example.`);
+  if (!value) throw new Error(`${name} is not set. See .env.example.`);
   return value;
 }
 
@@ -53,7 +53,7 @@ export const config = {
   appUrl(): string {
     const fallback = isProduction() ? null : "http://localhost:3104";
     const url = text("APP_URL") ?? fallback;
-    if (!url) throw new Error("APP_URL is not set. See web/.env.example.");
+    if (!url) throw new Error("APP_URL is not set. See .env.example.");
     return new URL(url).origin;
   },
 

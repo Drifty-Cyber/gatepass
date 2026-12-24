@@ -1,6 +1,6 @@
 # Deploying on Vercel, Neon and GitHub Actions (free plans)
 
-The whole app is one Next.js project in `web/`. Neon is its own Postgres database, and a scheduled GitHub workflow is its clock. Every variable is described in [web/.env.example](../web/.env.example). Never paste a secret into chat, an issue or a commit. Prefer Supabase? See the [alternative setup](deploy-vercel-supabase.md).
+The whole app is one Next.js project at the repository root. Neon is its own Postgres database, and a scheduled GitHub workflow is its clock. Every variable is described in [.env.example](../.env.example). Never paste a secret into chat, an issue or a commit. Prefer Supabase? See the [alternative setup](deploy-vercel-supabase.md).
 
 ## 1. Neon
 
@@ -14,27 +14,27 @@ Certificates are always checked. Neon's come from a public authority that Node a
 ## 2. Secrets
 
 ```sh
-cd web && npm ci && npm run keys
+npm ci && npm run keys
 ```
 
 It prints `APP_KEY` and `CRON_SECRET` to your terminal and saves nothing. Back up `APP_KEY`: without it, issued tickets and order links cannot be read.
 
 ## 3. Create the tables
 
-Put `DATABASE_URL` and `DATABASE_MIGRATION_URL` in `web/.env.local` (gitignored), then:
+Put `DATABASE_URL` and `DATABASE_MIGRATION_URL` in `.env.local` (gitignored), then:
 
 ```sh
 npm run db:migrate
 ```
 
-Run it again whenever a release adds a file to `web/migrations`, before that release goes live. It must use the direct URL.
+Run it again whenever a release adds a file to `migrations`, before that release goes live. It must use the direct URL.
 
 ## 4. Vercel
 
-1. Import the GitHub repository and set **Root Directory** to `web`. Choose the function region closest to the Neon region.
+1. Import the GitHub repository and leave **Root Directory** as the repository root. Choose the function region closest to the Neon region.
 2. Add the variables for **Production**: `DATABASE_URL`, `APP_KEY`, `APP_URL`, `CRON_SECRET`, `PAYSTACK_SECRET_KEY` (test key), `SMTP_URL`, `MAIL_FROM`.
 3. Give **Preview** its own database and `APP_KEY`, or no variables at all. A preview pointed at production data is production. Live Paystack keys are refused on previews.
-4. Deploy. The daily cron in `web/vercel.json` is only a backstop.
+4. Deploy. The daily cron in `vercel.json` is only a backstop.
 
 ## 5. The schedule
 

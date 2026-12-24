@@ -51,12 +51,12 @@ Next.js 16 (React 19, TypeScript, Tailwind), PostgreSQL 17, `pg`, Zod · Vitest 
 
 | Path | What |
 |---|---|
-| `web/src/app` | Pages, server actions, webhook, cron and scanner routes |
-| `web/src/server` | The backend: accounts, events, checkout, payments, scanning, jobs |
-| `web/migrations` | Database schema |
+| `src/app` | Pages, server actions, webhook, cron and scanner routes |
+| `src/server` | The backend: accounts, events, checkout, payments, scanning, jobs |
+| `migrations` | Database schema |
 | `.github/workflows` | CI, and the scheduled call to the app |
-| `web/supabase` | Optional: cron and Realtime setup if you use Supabase instead of Neon |
-| `web/tests` | Backend tests on real Postgres, including races between separate processes |
+| `supabase` | Optional: cron and Realtime setup if you use Supabase instead of Neon |
+| `tests` | Backend tests on real Postgres, including races between separate processes |
 | `infra/` | Docker Compose stack for one server |
 | `docs/` | ADRs, [security](docs/SECURITY.md), deploy guides, [demo script](docs/DEMO.md) |
 
@@ -66,14 +66,14 @@ Needs Node 24 and PostgreSQL 17.
 
 ```sh
 createdb gatepass_next
-cd web && npm install
+npm install
 cp .env.example .env.local     # then add APP_KEY and CRON_SECRET from: npm run keys
 npm run db:migrate
 npm run db:seed                # demo event at /e/lagos-tech-fest-demo
 npm run dev -- --port 3104
 ```
 
-Without SMTP settings, emails are written to `web/.mail`. For payments, add a Paystack **test** key; live keys are refused outside production. Locally nothing calls the cron endpoint, so run it by hand to see the scheduled work:
+Without SMTP settings, emails are written to `.mail`. For payments, add a Paystack **test** key; live keys are refused outside production. Locally nothing calls the cron endpoint, so run it by hand to see the scheduled work:
 
 ```sh
 curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3104/api/cron/tick
@@ -85,8 +85,8 @@ To deploy, see [Vercel, Neon and GitHub Actions](docs/deploy-vercel-neon.md) or 
 
 ```sh
 createdb gatepass_next_test
-cd web && npm test             # everything; the backend tests need Postgres
-cd web && npm run test:unit    # offline scanning, IndexedDB and signature checks only
+npm test             # everything; the backend tests need Postgres
+npm run test:unit    # offline scanning, IndexedDB and signature checks only
 ```
 
 CI runs the tests, a dependency audit, lint, type checks, the production build and the Docker image build.

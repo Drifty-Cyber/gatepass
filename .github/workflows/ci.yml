@@ -9,11 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  web:
+  app:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
     services:
       postgres:
         image: postgres:17
@@ -33,7 +30,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
@@ -45,16 +41,16 @@ jobs:
   docker:
     # Proves the image builds from a clean checkout. It is not pushed.
     runs-on: ubuntu-latest
-    needs: web
+    needs: app
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Build web image
+      - name: Build the image
         uses: docker/build-push-action@v6
         with:
-          context: web
+          context: .
           push: false
-          tags: gatepass-web:ci
+          tags: gatepass:ci
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
       - name: Check the compose file

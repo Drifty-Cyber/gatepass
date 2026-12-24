@@ -6,7 +6,7 @@ import { config } from "@/server/config";
 import { pool } from "@/server/db/client";
 
 /**
- * Applies web/migrations/*.sql in name order, each once and in its own
+ * Applies migrations/*.sql in name order, each once and in its own
  * transaction. The files use plain table names; `SET LOCAL search_path` puts
  * them in the configured schema. It only ever moves forward: nothing here
  * drops or resets anything.

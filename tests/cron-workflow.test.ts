@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 /** Runs the real script from the workflow, with a stand-in for curl that records how it was called. */
-const workflow = readFileSync(fileURLToPath(new URL("../../.github/workflows/cron.yml", import.meta.url)), "utf8").replaceAll("\r\n", "\n");
+const workflow = readFileSync(fileURLToPath(new URL("../.github/workflows/cron.yml", import.meta.url)), "utf8").replaceAll("\r\n", "\n");
 const script = workflow.split("        run: |\n")[1].replace(/^ {10}/gm, "");
 const secret = "s3cret-value-0123456789-abcdefghij";
 

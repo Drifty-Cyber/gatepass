@@ -4,7 +4,7 @@
 
 **Database (step 1).** Create a Supabase project. From the **Connect** button, use the **Transaction pooler** URL (port 6543) for `DATABASE_URL` and the **Session pooler** URL (port 5432) for `DATABASE_MIGRATION_URL`. Under **Project Settings > Database > SSL Configuration**, turn on "Enforce SSL" and download the certificate for `DATABASE_CA_CERT`; Supabase signs with its own authority, so this one is required, on Vercel too. Leave `gatepass` out of the Data API's exposed schemas (it is out by default).
 
-**Schedule (step 5).** Open `web/supabase/setup.sql`, replace the two placeholders and run it in the SQL editor. It calls the tick every minute. Leave the two GitHub settings unset, and the workflow skips.
+**Schedule (step 5).** Open `supabase/setup.sql`, replace the two placeholders and run it in the SQL editor. It calls the tick every minute. Leave the two GitHub settings unset, and the workflow skips.
 
 **Live counter (optional).** The same file has the Realtime policy. Then:
 

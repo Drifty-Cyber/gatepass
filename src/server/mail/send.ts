@@ -10,7 +10,7 @@ let transport: { url: string; mailer: Transporter } | undefined;
 
 /**
  * Sends through SMTP_URL. Without one, a development machine writes the mail
- * to web/.mail (gitignored), and production refuses, so nothing is lost silently.
+ * to .mail (gitignored), and production refuses, so nothing is lost silently.
  */
 export async function sendMail(mail: Mail): Promise<void> {
   const { smtpUrl, from } = config.mail();

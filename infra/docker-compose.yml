@@ -42,7 +42,7 @@ services:
 
   migrate:
     build:
-      context: ../web
+      context: ..
       target: build
     image: gatepass-migrate:latest
     command: ["npm", "run", "db:migrate"]
@@ -54,7 +54,7 @@ services:
 
   web:
     build:
-      context: ../web
+      context: ..
     image: gatepass-web:latest
     restart: unless-stopped
     environment: *app-env
