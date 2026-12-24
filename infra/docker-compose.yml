@@ -55,6 +55,8 @@ services:
   web:
     build:
       context: ..
+      args:
+        APP_URL: https://${WEB_DOMAIN}
     image: gatepass-web:latest
     restart: unless-stopped
     environment: *app-env

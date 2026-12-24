@@ -1,0 +1,810 @@
+/*
+ * Landing page only. Danfo yellow, tomato ticket stock and indigo ink, set like
+ * a letterpress event bill. After dark the ticket stock turns yellow.
+ */
+.page {
+  --ink: #14163f;
+  --field: #ffc629;
+  --on-field: var(--ink);
+  --stock: #ff6340;
+  --ray: #ff5530;
+  --night: #14163f;
+  --on-night: #fff3cc;
+  --sheet: #ffffff;
+  --on-sheet: var(--ink);
+  --rule: #14163f;
+  --good: #0b7a43;
+  --bad: #b3202a;
+  --pad: clamp(1rem, 4vw, 3rem);
+
+  flex: 1;
+  overflow-x: clip;
+  background: var(--field);
+  color: var(--on-field);
+  font-family: var(--font-text), system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .page {
+    --field: #0d0f2e;
+    --on-field: #fff3cc;
+    --stock: #ffc629;
+    --ray: #ffbb0a;
+    --night: #1c205c;
+    --sheet: #0d0f2e;
+    --on-sheet: #fff3cc;
+    --rule: #fff3cc;
+  }
+}
+
+.page a:focus-visible,
+.page button:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+
+.page h2,
+.page h3 {
+  font-family: var(--font-poster), Impact, sans-serif;
+  font-weight: 900;
+  font-stretch: 75%;
+  line-height: 0.95;
+  text-wrap: balance;
+}
+
+.page h2 {
+  font-size: clamp(2.5rem, 1.4rem + 4.6vw, 5.25rem);
+  letter-spacing: -0.01em;
+}
+
+.wrap {
+  max-width: 77.5rem;
+  margin-inline: auto;
+}
+
+.lead {
+  max-width: 34rem;
+  margin-top: 1rem;
+  font-size: 1.1875rem;
+}
+
+/* Header: the two stripes on the side of a Lagos danfo bus. */
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 2rem;
+  padding: 0.875rem var(--pad) calc(0.875rem + 13px);
+  background: linear-gradient(currentColor 5px, transparent 5px 9px, currentColor 9px) bottom / 100% 14px no-repeat;
+}
+
+.wordmark {
+  font-family: var(--font-poster), Impact, sans-serif;
+  font-size: 1.625rem;
+  font-weight: 900;
+  font-stretch: 130%;
+  line-height: 1;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+  font-weight: 600;
+}
+
+.nav a {
+  padding-block: 0.625rem;
+}
+
+.nav a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+
+/* The ticket. Each piece cuts its own notches, so the stub can come away. */
+.hero {
+  padding: clamp(1.25rem, 3vw, 2.5rem) var(--pad) clamp(3rem, 6vw, 5rem);
+}
+
+.ticket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(15rem, 23vw, 20rem);
+  max-width: 90rem;
+  margin-inline: auto;
+  color: var(--ink);
+}
+
+.ticketMain,
+.stub {
+  --notch: 16px;
+  background: var(--stock);
+}
+
+.ticketMain {
+  padding: clamp(1.25rem, 3vw, 2.75rem);
+  padding-left: clamp(1.75rem, 3.6vw, 3.25rem);
+  background: repeating-conic-gradient(from 3deg at 50% 118%, var(--stock) 0 6deg, var(--ray) 6deg 12deg);
+  mask:
+    radial-gradient(circle at 0 50%, #0000 7px, #000 7.5px) 0 0 / 100% 26px,
+    radial-gradient(circle at 100% 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at 100% 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+
+.stub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 2rem 2.25rem;
+  text-align: center;
+  mask:
+    radial-gradient(circle at 100% 50%, #0000 7px, #000 7.5px) 0 0 / 100% 26px,
+    radial-gradient(circle at 0 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at 0 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+  /* Half torn off already. */
+  transform-origin: 0 100%;
+  rotate: 1.6deg;
+  transition: rotate 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.ticket:hover .stub {
+  rotate: 3.4deg;
+}
+
+.stub::before {
+  content: "";
+  position: absolute;
+  inset: 26px auto 26px -3px;
+  width: 6px;
+  background: radial-gradient(circle, var(--field) 2.6px, #0000 3px) center / 6px 13px repeat-y;
+}
+
+.bill {
+  container-type: inline-size;
+  font-family: var(--font-poster), Impact, sans-serif;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+/* Like a wood type bill: a different width of letter on each line, so all three fill the measure. */
+.bill span {
+  display: block;
+  white-space: nowrap;
+}
+
+.bill span:nth-child(1) {
+  font-size: 15cqi;
+  font-stretch: 130%;
+  line-height: 0.86;
+}
+
+.bill span:nth-child(2) {
+  font-size: 21.5cqi;
+  font-stretch: 60%;
+  line-height: 0.84;
+}
+
+.bill span:nth-child(3) {
+  font-size: 14.95cqi;
+  font-stretch: 105%;
+  line-height: 0.86;
+}
+
+.pitch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 2.5rem;
+  margin-top: clamp(1.25rem, 2.5vw, 2rem);
+}
+
+.pitch > p {
+  flex: 1 1 20rem;
+  max-width: 32rem;
+  font-size: clamp(1.0625rem, 0.95rem + 0.5vw, 1.3125rem);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  padding: 0.5rem 1.5rem;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.primary {
+  background: var(--ink);
+  color: #fff3cc;
+}
+
+.primary:hover {
+  background: #262a75;
+}
+
+.secondary:hover {
+  background: #14163f24;
+}
+
+.page .primary:focus-visible,
+.page .secondary:focus-visible {
+  outline-color: var(--ink);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 0.75rem 1.5rem;
+  margin-top: clamp(1.25rem, 2.5vw, 2rem);
+  padding-top: 0.875rem;
+  border-top: 2px solid var(--ink);
+}
+
+.fields dt {
+  font-size: 0.875rem;
+}
+
+.fields dd {
+  font-family: var(--font-poster), Impact, sans-serif;
+  font-weight: 800;
+  font-stretch: 75%;
+  font-size: 1.125rem;
+  line-height: 1.2;
+}
+
+.admit {
+  font-family: var(--font-poster), Impact, sans-serif;
+  font-weight: 900;
+  font-stretch: 60%;
+  font-size: clamp(3rem, 5.1vw, 4.5rem);
+  line-height: 0.82;
+  text-transform: uppercase;
+}
+
+.stubCode {
+  width: 100%;
+  max-width: 13rem;
+}
+
+.stubCode svg,
+.sampleStub svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.sampleNote {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* The gate, at night. */
+.gate {
+  padding: clamp(3.5rem, 8vw, 7rem) var(--pad);
+  background: var(--night);
+  color: var(--on-night);
+}
+
+.demo {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) minmax(0, 22rem);
+  grid-template-areas: "steps queue phone" "steps foot phone";
+  grid-template-rows: auto 1fr;
+  gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem);
+  margin-top: clamp(2rem, 4vw, 3.25rem);
+}
+
+.steps {
+  grid-area: steps;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  counter-reset: step;
+}
+
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 1.75rem 1fr;
+  line-height: 1.35;
+}
+
+.steps li::before {
+  content: counter(step);
+  font-weight: 700;
+}
+
+.steps li[data-done="true"]::before {
+  content: "\2713";
+  color: #6fe3a5;
+}
+
+.steps li[aria-current] {
+  font-weight: 700;
+  color: #ffc629;
+}
+
+.queue {
+  grid-area: queue;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.sample {
+  --notch: 9px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.25rem;
+  color: #14163f;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sampleMain,
+.sampleStub {
+  background: #ff6340;
+  transition:
+    translate 0.4s cubic-bezier(0.2, 0.8, 0.3, 1),
+    rotate 0.4s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.sample:nth-child(2) > * {
+  background: #ffc629;
+}
+
+.sample:nth-child(3) > * {
+  background: #e9e6da;
+}
+
+.sampleMain {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.75rem 1.25rem;
+  mask:
+    radial-gradient(circle at 100% 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at 100% 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+}
+
+.sampleStub {
+  padding: 0.75rem;
+  border-left: 2px dashed #14163f;
+  mask:
+    radial-gradient(circle at 0 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)),
+    radial-gradient(circle at 0 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px));
+  mask-composite: intersect;
+  transform-origin: 0 100%;
+}
+
+.sample[data-torn="true"] .sampleStub {
+  translate: 10px 2px;
+  rotate: 4deg;
+}
+
+.sample:hover .sampleAction {
+  text-decoration-thickness: 3px;
+}
+
+.sampleType {
+  font-size: 0.9375rem;
+}
+
+.sampleName {
+  font-family: var(--font-poster), Impact, sans-serif;
+  font-weight: 900;
+  font-stretch: 75%;
+  font-size: 1.75rem;
+  line-height: 1.05;
+}
+
+.sampleAction {
+  margin-top: 0.375rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.phone {
+  grid-area: phone;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem;
+  border: 3px solid var(--on-night);
+  border-radius: 28px;
+  background: #0a0b22;
+  color: #fff;
+}
+
+.phoneBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.5rem 0;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.track {
+  position: relative;
+  width: 3.25rem;
+  height: 1.875rem;
+  border: 2px solid #fff;
+  border-radius: 99px;
+}
+
+.track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.2s;
+}
+
+.signal[aria-checked="true"] .track {
+  background: #0b7a43;
+}
+
+.signal[aria-checked="true"] .track::after {
+  translate: 1.375rem;
+}
+
+.result {
+  display: grid;
+  place-items: center;
+  min-height: 15rem;
+  padding: 1.25rem;
+  border-radius: 16px;
+  background: #23264f;
+  text-align: center;
+}
+
+.result[data-tone="good"] {
+  background: var(--good);
+}
+
+.result[data-tone="bad"] {
+  background: var(--bad);
+}
+
+.resultText {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  animation: stamp 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.resultText strong {
+  font-family: var(--font-poster), Impact, sans-serif;
+  font-weight: 900;
+  font-stretch: 75%;
+  font-size: 3rem;
+  line-height: 0.95;
+}
+
+@keyframes stamp {
+  from {
+    scale: 1.25;
+    opacity: 0;
+  }
+}
+
+.server {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.5rem 0.25rem;
+  line-height: 1.3;
+}
+
+.server strong {
+  font-family: var(--font-poster), Impact, sans-serif;
+  font-size: 2.25rem;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.demoFoot {
+  grid-area: foot;
+}
+
+.textButton {
+  padding-block: 0.375rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* Real screens. */
+.screens,
+.problems {
+  padding: clamp(3.5rem, 8vw, 7rem) var(--pad);
+  background: var(--sheet);
+  color: var(--on-sheet);
+}
+
+.screenGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.75rem, 4vw, 3rem) clamp(1rem, 3vw, 2.5rem);
+  margin-top: clamp(2rem, 4vw, 3rem);
+}
+
+.wideScreen {
+  grid-column: 1 / -1;
+}
+
+.wideScreen img,
+.phoneScreen img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 3px solid var(--rule);
+  border-radius: 10px;
+}
+
+.phoneScreen img {
+  border-radius: 22px;
+}
+
+.screenGrid figcaption {
+  margin-top: 0.75rem;
+  font-weight: 600;
+}
+
+/* The running order. */
+.problems {
+  padding-top: 0;
+}
+
+.problem {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 1rem clamp(1.5rem, 5vw, 4rem);
+  padding-block: clamp(1.75rem, 3.5vw, 2.75rem);
+  border-top: 3px solid var(--rule);
+}
+
+.problems h2 {
+  margin-bottom: clamp(2rem, 4vw, 3.25rem);
+}
+
+.problem h3 {
+  font-size: clamp(2.25rem, 1.2rem + 3.6vw, 4.25rem);
+  font-stretch: 100%;
+}
+
+.problem p {
+  max-width: 38rem;
+}
+
+.problem p + p {
+  margin-top: 0.75rem;
+}
+
+.problem a {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding-block: 0.5rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.problem a:hover {
+  text-decoration-thickness: 3px;
+}
+
+.problem .limit {
+  padding: 1rem 1.125rem;
+  background: #ffc629;
+  color: var(--ink);
+}
+
+/* The back of the ticket. */
+.footer {
+  padding: clamp(3rem, 7vw, 6rem) var(--pad);
+  background: var(--field);
+}
+
+.back {
+  max-width: 77.5rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 5vw, 4rem) clamp(1.75rem, 5vw, 4rem);
+  background: var(--stock);
+  color: var(--ink);
+  mask:
+    radial-gradient(circle at 0 50%, #0000 7px, #000 7.5px) 0 0 / 51% 26px repeat-y,
+    radial-gradient(circle at 100% 50%, #0000 7px, #000 7.5px) 100% 0 / 51% 26px repeat-y;
+}
+
+.back ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  max-width: 44rem;
+  margin-block: 1.75rem 2rem;
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+
+@media (max-width: 1080px) {
+  .demo {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    grid-template-areas: "steps phone" "queue phone" "foot phone";
+    grid-template-rows: auto auto 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .ticket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ticketMain {
+    padding-left: clamp(1.25rem, 3vw, 2.75rem);
+    mask:
+      radial-gradient(circle at 50% 0, #0000 7px, #000 7.5px) 50% 0 / 26px 100%,
+      radial-gradient(circle at 0 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)),
+      radial-gradient(circle at 100% 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px));
+    mask-composite: intersect;
+  }
+
+  .stub {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem 1.5rem;
+    padding: 1.75rem 1.5rem 2rem;
+    text-align: left;
+    mask:
+      radial-gradient(circle at 50% 100%, #0000 7px, #000 7.5px) 50% 0 / 26px 100%,
+      radial-gradient(circle at 0 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)),
+      radial-gradient(circle at 100% 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px));
+    mask-composite: intersect;
+    transform-origin: 0 0;
+    rotate: 1deg;
+  }
+
+  .ticket:hover .stub {
+    rotate: 1deg;
+  }
+
+  .stub::before {
+    inset: -3px 26px auto;
+    width: auto;
+    height: 6px;
+    background: radial-gradient(circle, var(--field) 2.6px, #0000 3px) center / 13px 6px repeat-x;
+  }
+
+  .admit {
+    align-self: end;
+    font-size: 4rem;
+  }
+
+  .stubCode {
+    grid-area: 1 / 2 / 3 / 3;
+    width: 9.5rem;
+  }
+
+  .sampleNote {
+    align-self: start;
+  }
+
+  .fields {
+    grid-template-columns: repeat(2, auto);
+  }
+
+  .problem {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .demo {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "steps" "phone" "queue" "foot";
+  }
+
+  .sample {
+    grid-template-columns: minmax(0, 1fr) 6rem;
+  }
+
+  .sampleStub {
+    padding: 0.5rem;
+  }
+
+  .sample[data-torn="true"] .sampleStub {
+    translate: 4px 1px;
+    rotate: 3deg;
+  }
+
+  .result {
+    min-height: 9rem;
+  }
+
+  .screenGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phoneScreen {
+    max-width: 20rem;
+    justify-self: center;
+  }
+}
+
+@media (max-width: 460px) {
+  /* The same link is in the footer. */
+  .codeLink {
+    display: none;
+  }
+
+  .nav {
+    column-gap: 1.125rem;
+  }
+
+  .actions,
+  .primary,
+  .secondary {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after {
+    animation: none;
+    transition: none;
+  }
+
+  .ticket:hover .stub {
+    rotate: 1.6deg;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:has(.page) {
+    scroll-behavior: smooth;
+  }
+}

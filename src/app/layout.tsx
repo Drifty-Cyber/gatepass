@@ -13,6 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // For the share image's address. Read at build time; Vercel fills it in if this is empty.
+  metadataBase: process.env.APP_URL ? new URL(process.env.APP_URL) : undefined,
   title: "Gatepass",
   description: "Event ticketing with signed QR tickets and offline check-in.",
 };

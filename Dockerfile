@@ -12,7 +12,10 @@ COPY . .
 # Only the address of Supabase Realtime, which goes into the Content Security
 # Policy. Leave it empty to poll instead. No secret is needed to build.
 ARG SUPABASE_URL=
+# The site's address, for the share image. Optional.
+ARG APP_URL=
 ENV SUPABASE_URL=$SUPABASE_URL \
+    APP_URL=$APP_URL \
     NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 

@@ -40,7 +40,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   turbopack: {
     rules: {
-      "*.css": {
+      // Only the Tailwind entry file. CSS modules must stay with Next itself.
+      "globals.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
