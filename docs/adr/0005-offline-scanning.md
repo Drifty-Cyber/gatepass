@@ -1,6 +1,6 @@
 # ADR 0005: Offline scanning detects double entry; it cannot prevent it
 
-Status: accepted (M5)
+Status: accepted (M5). The class and endpoint names are from the first, Laravel version; the decision still holds in the Next.js app ([ADR 0006](0006-nextjs-backend-on-postgres.md))
 
 ## Context
 

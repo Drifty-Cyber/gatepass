@@ -1,6 +1,6 @@
 # ADR 0001: Bearer tokens from the API, held server-side by the web app
 
-Status: accepted (M0)
+Status: superseded by [ADR 0006](0006-nextjs-backend-on-postgres.md). There is no separate API any more; tokens are still kept in httpOnly cookies, out of browser JavaScript
 
 ## Context
 

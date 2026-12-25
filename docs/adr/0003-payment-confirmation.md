@@ -1,6 +1,6 @@
 # ADR 0003: Paystack verify decides; three paths, one lock
 
-Status: accepted (M3)
+Status: accepted (M3). The class and endpoint names are from the first, Laravel version; the decision still holds in the Next.js app ([ADR 0006](0006-nextjs-backend-on-postgres.md))
 
 ## Context
 
@@ -11,7 +11,7 @@ Status: accepted (M3)
 1. **Three independent paths call the same `ConfirmPayment` action:**
    - the buyer returning from Paystack (`/orders/{id}/return`),
    - the `charge.success` webhook,
-   - a reconciliation job every five minutes that asks Paystack about every open payment.
+   - a scheduled reconciliation job (every 30 minutes since [ADR 0007](0007-neon-and-github-schedule.md)) that asks Paystack about every open payment.
    Any one of them is enough; losing two still issues the tickets.
 2. **Paystack's verify endpoint is the only source of truth.** The return URL's query string is ignored (anyone can type it). A webhook with a valid HMAC-SHA512 signature only triggers a verify call; its body is not trusted for status or amount.
 3. **Exactly once:** `ConfirmPayment` locks the order row first. Whichever path gets the lock issues the tickets and marks the order paid; every later call sees "already handled". A test races 15 processes on one payment and gets one issue.
@@ -22,7 +22,7 @@ Status: accepted (M3)
 
 ## Consequences
 
-- Buyers who pay and close the tab still get tickets within about five minutes.
+- Buyers who pay and close the tab still get tickets: at once from the webhook, or from the next scheduled check if the webhook is lost.
 - Organisers never see more tickets sold than capacity, even for late payments.
 - A Paystack outage delays confirmation but never loses a payment: reconciliation catches up for 48 hours.
 - Tickets are issued inside the same transaction that marks the order paid; the email is queued after commit, so a mail failure cannot undo an issued ticket.

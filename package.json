@@ -1,0 +1,48 @@
+{
+  "name": "gatepass",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "tsx --conditions=react-server scripts/migrate.ts",
+    "test:unit": "vitest run --project unit",
+    "keys": "tsx scripts/keys.ts",
+    "db:seed": "tsx --conditions=react-server scripts/seed.ts"
+  },
+  "dependencies": {
+    "@noble/ed25519": "^2.3.0",
+    "@supabase/realtime-js": "^2.121.0",
+    "idb": "^8.0.3",
+    "jsqr": "^1.4.0",
+    "next": "16.4.6",
+    "nodemailer": "^11.1.0",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "fake-indexeddb": "^6.0.1",
+    "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "vitest": "^3.2.4"
+  },
+  "type": "module"
+}

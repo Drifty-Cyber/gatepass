@@ -1,6 +1,6 @@
 # ADR 0004: Ed25519-signed QR codes, one atomic admit, per-event device tokens
 
-Status: accepted (M4)
+Status: accepted (M4). The class and endpoint names are from the first, Laravel version; the decision still holds in the Next.js app ([ADR 0006](0006-nextjs-backend-on-postgres.md))
 
 ## Context
 

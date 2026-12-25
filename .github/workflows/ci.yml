@@ -9,96 +9,48 @@ permissions:
   contents: read
 
 jobs:
-  api:
+  app:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: api
     services:
       postgres:
         image: postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: gatepass_test
+          POSTGRES_DB: gatepass_next_test
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
-      redis:
-        image: redis:7
-        ports: ["6379:6379"]
     env:
-      DB_CONNECTION: pgsql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5432
-      DB_DATABASE: gatepass_test
-      DB_USERNAME: postgres
-      DB_PASSWORD: postgres
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.4"
-          extensions: pdo_pgsql, redis, sodium
-          coverage: none
-      - run: composer install --no-interaction --prefer-dist --no-progress
-      - run: composer audit --no-interaction
-      - run: cp .env.example .env && php artisan key:generate
-      - run: vendor/bin/pint --test
-      - run: php artisan test --compact
-
-  web:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/gatepass_next_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
+      - run: npx next typegen && npm run typecheck
       - run: npm test
+      # Proves the build needs no secrets.
       - run: npm run build
 
   docker:
-    # Proves both images build from a clean checkout. Images are not pushed.
+    # Proves the image builds from a clean checkout. It is not pushed.
     runs-on: ubuntu-latest
-    needs: [api, web]
+    needs: app
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Build API image
-        uses: docker/build-push-action@v6
-        with:
-          context: api
-          push: false
-          tags: gatepass-api:ci
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,mode=max,scope=api
-      - name: Build Render single-container image
+      - name: Build the image
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: infra/render/Dockerfile
           push: false
-          tags: gatepass-render:ci
-          cache-from: type=gha,scope=render
-          cache-to: type=gha,mode=max,scope=render
-      - name: Build web image
-        uses: docker/build-push-action@v6
-        with:
-          context: web
-          push: false
-          tags: gatepass-web:ci
-          build-args: |
-            NEXT_PUBLIC_REVERB_APP_KEY=ci
-            NEXT_PUBLIC_REVERB_HOST=ws.example.com
+          tags: gatepass:ci
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
       - name: Check the compose file
