@@ -144,9 +144,11 @@ async function present(order: OrderRow): Promise<Order> {
   const items = await db.rows<Order["items"][number]>(sql`
     SELECT i.ticket_type_id, t.name, i.quantity, i.unit_price_kobo
     FROM ${T.order_items} i JOIN ${T.ticket_types} t ON t.id = i.ticket_type_id WHERE i.order_id = ${order.id} ORDER BY i.id`);
-  const payment = await db.row<Pick<PaymentRow, "status">>(sql`SELECT status FROM ${T.payments} WHERE order_id = ${order.id}`);
+  const payment = await db.row<Pick<PaymentRow, "status"> & { has_refund: boolean }>(sql`
+    SELECT p.status, EXISTS (SELECT 1 FROM ${T.refunds} r WHERE r.payment_id = p.id) AS has_refund
+    FROM ${T.payments} p WHERE p.order_id = ${order.id}`);
   const tickets =
-    order.status !== "paid"
+    order.status !== "paid" || event!.status === "cancelled"
       ? []
       : await db.rows<{ id: string; ticket_type: string; status: "valid" | "used" | "void" }>(sql`
           SELECT k.id, t.name AS ticket_type, k.status FROM ${T.tickets} k JOIN ${T.ticket_types} t ON t.id = k.ticket_type_id
@@ -171,9 +173,11 @@ async function present(order: OrderRow): Promise<Order> {
       venue_name: event!.venue_name,
       starts_at: event!.starts_at.toISOString(),
       timezone: event!.timezone,
+      cancelled: event!.status === "cancelled",
     },
     items,
     payment_status: payment?.status ?? null,
+    has_refund: payment?.has_refund ?? false,
     tickets: tickets.map((ticket, i) => ({ ...ticket, qr_payload: ticket.status === "void" ? null : payloads[i] })),
   };
 }

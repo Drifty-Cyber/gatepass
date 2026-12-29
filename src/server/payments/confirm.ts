@@ -77,9 +77,9 @@ function confirmOnce(paymentId: number, orderId: string, paid: VerifiedTransacti
       return "needs_review";
     }
 
-    const event = await tx.row<{ status: string }>(sql`SELECT status FROM ${T.events} WHERE id = ${order.event_id}`);
-    if (event?.status === "cancelled") {
+    if (await eventCancelled(tx, order.event_id)) {
       if (wasHolding) await returnHeldStock(tx, items);
+      await enqueue(tx, "mail.event_cancelled", { order_id: order.id }, `mail.event_cancelled:${order.id}`);
       return startRefund(tx, order, payment.id, paid.amountKobo, "event_cancelled");
     }
 
@@ -100,12 +100,27 @@ export async function confirmFreeOrder(orderId: string): Promise<ConfirmOutcome>
     const order = await lockOrder(tx, orderId);
     if (order.status !== "pending" || order.total_kobo !== 0) return "already_handled";
     const items = await itemsOf(tx, order.id);
+    if (await eventCancelled(tx, order.event_id)) {
+      await returnHeldStock(tx, items);
+      await tx.run(sql`UPDATE ${T.orders} SET status = 'cancelled', released_at = now(), updated_at = now() WHERE id = ${order.id}`);
+      return "not_paid";
+    }
     await convertHeldToSold(tx, items);
     await issue(tx, order, items);
     return "issued";
   });
   await afterOutcome(outcome, orderId);
   return outcome;
+}
+
+/**
+ * The share lock makes a cancellation wait for this transaction, or this one
+ * for it. So tickets are never issued behind the back of the job that refunds
+ * the buyers of a cancelled event. Taken after the order and before ticket types.
+ */
+async function eventCancelled(tx: Tx, eventId: number): Promise<boolean> {
+  const event = await tx.row<{ status: string }>(sql`SELECT status FROM ${T.events} WHERE id = ${eventId} FOR SHARE`);
+  return event?.status === "cancelled";
 }
 
 async function lockOrder(tx: Tx, id: string): Promise<OrderRow> {

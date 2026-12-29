@@ -57,6 +57,7 @@ export const limits = {
   ],
   account: (userId: number): Limit[] => [{ name: "account", key: String(userId), max: 120, seconds: MINUTE }],
   createEvent: (userId: number): Limit[] => [{ name: "event-create", key: String(userId), max: 30, seconds: HOUR }],
+  refundRetry: (userId: number): Limit[] => [{ name: "refund-retry", key: String(userId), max: 10, seconds: HOUR }],
   invite: (userId: number): Limit[] => [{ name: "invite", key: String(userId), max: 30, seconds: HOUR }],
   inviteAccept: (userId: number): Limit[] => [{ name: "invite-accept", key: String(userId), max: 10, seconds: MINUTE }],
   deviceRegister: (userId: number): Limit[] => [{ name: "device-register", key: String(userId), max: 20, seconds: HOUR }],

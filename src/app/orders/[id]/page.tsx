@@ -67,7 +67,17 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
           </Notice>
         )}
 
-        {order.status === "pending" && (
+        {order.event.cancelled && ["pending", "expired", "cancelled"].includes(order.status) && (
+          <Notice tone="info">The organiser has cancelled this event, so its tickets can no longer be bought or used. You do not owe anything.</Notice>
+        )}
+        {order.event.cancelled && order.status === "paid" && (
+          <Notice tone="warn">
+            The organiser has cancelled this event, so your tickets can no longer be used.
+            {order.total_kobo > 0 && " We are starting a full refund to your original payment method."}
+          </Notice>
+        )}
+
+        {order.status === "pending" && !order.event.cancelled && (
           <section className="flex flex-col gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-4 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
             <p className="text-lg font-medium">
               Held for <HoldCountdown expiresAt={order.expires_at} />
@@ -81,19 +91,24 @@ export default async function OrderPage({ params, searchParams }: PageProps<"/or
 
         {order.status === "refund_pending" && (
           <Notice tone="warn">
-            Your payment arrived after these tickets sold out, or the event was cancelled. We have started a full refund
+            {order.event.cancelled ? "The organiser has cancelled this event." : "Your payment arrived after these tickets sold out."} We have started a full refund
             to your original payment method; Paystack usually completes it within a few working days.
           </Notice>
         )}
         {order.status === "refunded" && <Notice tone="info">Your payment has been refunded in full.</Notice>}
-        {order.status === "needs_review" && (
+        {order.status === "needs_review" && order.has_refund && (
+          <Notice tone="warn">
+            Your refund has not gone through yet. The organiser can see this and can send it again. Your order reference is {order.reference}.
+          </Notice>
+        )}
+        {order.status === "needs_review" && !order.has_refund && (
           <Notice tone="warn">
             Your payment did not match this order, so no tickets were issued yet. Our team has been alerted and will
             contact you at {order.buyer_email}.
           </Notice>
         )}
 
-        {order.status === "paid" && (
+        {order.status === "paid" && !order.event.cancelled && (
           <section aria-labelledby="tickets-heading" className="flex flex-col gap-3">
             <h2 id="tickets-heading" className="text-xl font-semibold">
               Your tickets
@@ -161,6 +176,7 @@ function Notice({ tone, children }: { tone: "info" | "warn"; children: React.Rea
 }
 
 function headline(order: Order): string {
+  if (order.event.cancelled && ["pending", "paid", "expired", "cancelled"].includes(order.status)) return "This event was cancelled";
   switch (order.status) {
     case "pending":
       return "Your tickets are on hold";
@@ -177,6 +193,6 @@ function headline(order: Order): string {
     case "refunded":
       return "This order was refunded";
     case "needs_review":
-      return "We are checking your payment";
+      return order.has_refund ? "Your refund needs attention" : "We are checking your payment";
   }
 }

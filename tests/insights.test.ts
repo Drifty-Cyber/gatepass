@@ -25,7 +25,7 @@ describe("insights", () => {
     const stats = await eventStats(await signedIn(event.organiser_id), event.id);
     expect(stats.totals).toEqual({
       capacity: 100, sold: 3, reserved: 0, admitted: 1, revenue_kobo: 3000,
-      orders_paid: 1, orders_pending: 0, refunds: 0, needs_review: 0, scan_conflicts: 0,
+      orders_paid: 1, orders_pending: 0, refunds: 0, refunds_waiting: 0, refunds_failed: 0, needs_review: 0, scan_conflicts: 0,
     });
     expect(stats.ticket_types[0]).toMatchObject({ sold: 3, admitted: 1, revenue_kobo: 3000 });
     expect(stats.admissions_per_minute).toEqual([{ minute: expect.stringMatching(/:00\.000Z$/), admitted: 1 }]);

@@ -50,9 +50,11 @@ export type Order = {
   currency: string;
   expires_at: string;
   created_at: string;
-  event: { slug: string; title: string; venue_name: string; starts_at: string; timezone: string };
+  event: { slug: string; title: string; venue_name: string; starts_at: string; timezone: string; cancelled: boolean };
   items: { ticket_type_id: number; name: string; quantity: number; unit_price_kobo: number }[];
   payment_status: "initializing" | "initialized" | "success" | "failed" | "abandoned" | null;
+  /** True once a refund exists, whatever its state. */
+  has_refund: boolean;
   tickets: { id: string; ticket_type: string; status: "valid" | "used" | "void"; qr_payload: string | null }[];
   access_token?: string;
 };
@@ -117,6 +119,9 @@ export type EventStats = {
     orders_paid: number;
     orders_pending: number;
     refunds: number;
+    refunds_waiting: number;
+    /** Refunds that ran out of tries. Also counted in needs_review. */
+    refunds_failed: number;
     needs_review: number;
     scan_conflicts: number;
   };

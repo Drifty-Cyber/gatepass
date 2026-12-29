@@ -72,3 +72,26 @@ export const ticketsMail = (input: {
     { button: "View your tickets", url: input.claimUrl },
     { p: "Each ticket admits one person once. Do not share your QR codes." },
   ]);
+
+export const cancelledMail = (input: {
+  to: string;
+  buyerName: string;
+  reference: string;
+  eventTitle: string;
+  startsAt: Date;
+  timezone: string;
+  /** What is being paid back, or null for free tickets. */
+  refund: string | null;
+  claimUrl: string;
+}): Mail =>
+  compose(input.to, `Cancelled: ${input.eventTitle}`, `${input.eventTitle} has been cancelled`, [
+    {
+      p: `Hi ${input.buyerName}, the organiser has cancelled this event, planned for ${new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeStyle: "short", timeZone: input.timezone }).format(input.startsAt)}. The tickets in your order ${input.reference} can no longer be used.`,
+    },
+    {
+      p: input.refund
+        ? `You are getting a full refund of ${input.refund} to the card or account you paid with. You do not need to do anything. Paystack usually completes it within a few working days.`
+        : "Your tickets were free, so there is nothing to refund.",
+    },
+    { button: "View your order", url: input.claimUrl },
+  ]);

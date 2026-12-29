@@ -87,7 +87,8 @@ There are four kinds of people. The **buyer** needs no account. The other three 
 **Organisers**
 
 - Sign up with an emailed code.
-- Create events and ticket types, publish them, and cancel them.
+- Create events and ticket types, and publish them.
+- Cancel an event. Everyone who paid is refunded in full and emailed, and all tickets stop working.
 - Invite managers and scanners, revoke an invitation, and remove staff.
 - See revenue, paid orders, held tickets, a searchable order list, and double entries.
 - Watch a sold and checked-in counter that refreshes every 20 seconds.
@@ -98,7 +99,7 @@ There are four kinds of people. The **buyer** needs no account. The other three 
 - Pay with Paystack, or claim free tickets.
 - See tickets on the order page and reopen them from the email.
 - Release a hold if they change their mind.
-- Get an automatic refund if a late payment cannot be honoured.
+- Get an automatic refund if the event is cancelled or a late payment cannot be honoured.
 
 **Door staff**
 
@@ -565,7 +566,9 @@ The first is hidden once saved because it is a password. The second is just an a
 
 ## What it does not do yet
 
-- **Cancelling an event does not refund people who already paid.** It stops sales, refunds payments that arrive afterwards, and makes the door reject the tickets. It does not email buyers. Refunds for earlier payments must be done by hand in Paystack.
+- **Refunds need money in the Paystack balance.** If it is too low, a refund is tried 6 times and then shown as failed on the event page. Top up the balance and press "Try refunds again" ([ADR 0008](docs/adr/0008-cancelling-an-event.md)).
+- Refunds for a big event take a while. The first few hundred start at once, and the 30 minute job works through the rest.
+- A payment that arrived with the wrong amount is not refunded automatically. A person must check it in Paystack.
 - No screen to edit an event or a ticket type after creating it, or to delete a draft event.
 - The dashboard form cannot set ticket descriptions, sale start and end dates, or the per-order limit (it is 10).
 - No forgotten password reset.

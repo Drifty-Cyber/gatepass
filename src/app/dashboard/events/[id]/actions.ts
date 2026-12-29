@@ -6,6 +6,7 @@ import { readSession } from "@/lib/session";
 import { firstError } from "@/lib/types";
 import { attempt } from "@/server/errors";
 import { cancelEvent as cancel, publishEvent as publish } from "@/server/events/events";
+import { retryRefunds as retry } from "@/server/events/cancellation";
 import { invite, removeStaff as remove, revokeInvitation as revoke } from "@/server/events/staff";
 import { addTicketType as addType, deleteTicketType as deleteType } from "@/server/events/ticket-types";
 
@@ -32,6 +33,10 @@ export async function publishEvent(eventId: number): Promise<FormState> {
 
 export async function cancelEvent(eventId: number): Promise<FormState> {
   return run((token) => cancel(token, eventId));
+}
+
+export async function retryRefunds(eventId: number): Promise<FormState> {
+  return run((token) => retry(token, eventId));
 }
 
 export async function deleteTicketType(eventId: number, ticketTypeId: number): Promise<FormState> {

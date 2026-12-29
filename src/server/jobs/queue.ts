@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { db, type Db, T } from "@/server/db/client";
 import { sql } from "@/server/db/sql";
 
-export type JobType = "mail.code" | "mail.invitation" | "mail.tickets" | "webhook.paystack" | "refund.submit";
+export type JobType = "mail.code" | "mail.invitation" | "mail.tickets" | "webhook.paystack" | "refund.submit" | "event.cancelled" | "mail.event_cancelled";
 
 /**
  * Seconds to wait before each retry. One more try than there are waits. The
@@ -18,7 +18,16 @@ const BACKOFF: Record<JobType, number[]> = {
   "mail.tickets": [10, 60, 600, 1500],
   "webhook.paystack": [10, 60, 300, 900],
   "refund.submit": [10, 60, 600, 1500, 3300],
+  "event.cancelled": [10, 60, 600, 1500, 3300],
+  "mail.event_cancelled": [10, 60, 600, 1500, 3300],
 };
+/**
+ * A cancelled event can queue thousands of these at once. They run after
+ * everything else, so no other buyer waits behind them for a ticket.
+ */
+const BULK: JobType[] = ["refund.submit", "mail.event_cancelled"];
+/** Below the default pool size, so requests still get a connection. */
+const RUNNERS = 3;
 /** Longer than any job can take (Paystack calls stop after 15 seconds). */
 const LEASE_SECONDS = 120;
 /** More than any type's own tries: only a job that kills its runner gets here. */
@@ -32,6 +41,15 @@ const MAX_CLAIMS = 8;
 export async function enqueue(on: Db, type: JobType, payload: Record<string, unknown>, uniqueKey: string | null = null): Promise<void> {
   await on.run(sql`
     INSERT INTO ${T.jobs} (type, payload, unique_key) VALUES (${type}, ${JSON.stringify(payload)}::jsonb, ${uniqueKey})
+    ON CONFLICT (unique_key) WHERE status = 'queued' AND unique_key IS NOT NULL DO NOTHING`);
+}
+
+/** The same for many jobs in one statement. */
+export async function enqueueAll(on: Db, type: JobType, jobs: { payload: Record<string, unknown>; uniqueKey: string }[]): Promise<void> {
+  if (jobs.length === 0) return;
+  await on.run(sql`
+    INSERT INTO ${T.jobs} (type, payload, unique_key)
+    SELECT ${type}, job->'payload', job->>'uniqueKey' FROM jsonb_array_elements(${JSON.stringify(jobs)}::jsonb) AS job
     ON CONFLICT (unique_key) WHERE status = 'queued' AND unique_key IS NOT NULL DO NOTHING`);
 }
 
@@ -57,7 +75,7 @@ export async function runDueJobs(options: { budgetMs?: number; max?: number } = 
       WHERE id = (
         SELECT id FROM ${T.jobs}
         WHERE status = 'queued' AND run_at <= now() AND attempts < ${MAX_CLAIMS} AND (locked_until IS NULL OR locked_until < now())
-        ORDER BY run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+        ORDER BY type = ANY(${BULK}::text[]), run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
       )
       RETURNING id, type, payload, attempts`);
     if (!job) break;
@@ -73,6 +91,12 @@ export async function runDueJobs(options: { budgetMs?: number; max?: number } = 
     }
   }
   return { done, failed };
+}
+
+/** Several runners side by side, for a long queue. Each job still goes to one of them. */
+export async function runDueJobsTogether(options: { budgetMs?: number; max?: number } = {}): Promise<{ done: number; failed: number }> {
+  const results = await Promise.all(Array.from({ length: RUNNERS }, () => runDueJobs(options)));
+  return { done: results.reduce((sum, r) => sum + r.done, 0), failed: results.reduce((sum, r) => sum + r.failed, 0) };
 }
 
 /** A job that ends its runner every time never reaches recordFailure. */

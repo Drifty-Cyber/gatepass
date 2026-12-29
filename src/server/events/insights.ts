@@ -37,12 +37,15 @@ export async function eventStats(token: string, id: number): Promise<EventStats>
       (SELECT coalesce(sum(i.quantity * i.unit_price_kobo), 0)::bigint FROM ${T.order_items} i JOIN ${T.orders} o ON o.id = i.order_id
        WHERE i.ticket_type_id = t.id AND o.event_id = t.event_id AND o.status = 'paid') AS revenue_kobo
     FROM ${T.ticket_types} t WHERE t.event_id = ${event.id} ORDER BY t.sort_order, t.id`);
-  const orders = await db.row<{ paid: number; pending: number; refunds: number; review: number }>(sql`
+  const orders = await db.row<{ paid: number; pending: number; refunds: number; review: number; refunds_waiting: number; refunds_failed: number }>(sql`
     SELECT count(*) FILTER (WHERE status = 'paid') AS paid,
       count(*) FILTER (WHERE status = 'pending' AND expires_at > now()) AS pending,
       count(*) FILTER (WHERE status IN ('refund_pending', 'refunded')) AS refunds,
-      count(*) FILTER (WHERE status = 'needs_review') AS review
-    FROM ${T.orders} WHERE event_id = ${event.id}`);
+      count(*) FILTER (WHERE status = 'needs_review') AS review,
+      count(*) FILTER (WHERE status = 'refund_pending') AS refunds_waiting,
+      count(*) FILTER (WHERE status = 'needs_review' AND EXISTS (
+        SELECT 1 FROM ${T.payments} p JOIN ${T.refunds} r ON r.payment_id = p.id WHERE p.order_id = o.id)) AS refunds_failed
+    FROM ${T.orders} o WHERE event_id = ${event.id}`);
   const conflicts = await db.row<{ count: number }>(sql`
     SELECT count(*) AS count FROM ${T.scans} WHERE event_id = ${event.id} AND result = 'conflict'`);
   const perMinute = await db.rows<{ minute: Date; admitted: number }>(sql`
@@ -61,6 +64,8 @@ export async function eventStats(token: string, id: number): Promise<EventStats>
       orders_paid: orders!.paid,
       orders_pending: orders!.pending,
       refunds: orders!.refunds,
+      refunds_waiting: orders!.refunds_waiting,
+      refunds_failed: orders!.refunds_failed,
       needs_review: orders!.review,
       scan_conflicts: conflicts!.count,
     },

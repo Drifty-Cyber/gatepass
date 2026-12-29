@@ -9,6 +9,8 @@ import { type EventRole, type EventRow, remaining, type TicketTypeRow } from "@/
 import { identifier, join, sql } from "@/server/db/sql";
 import { AppError, forbidden, invalid } from "@/server/errors";
 import { lockEditableEvent, lockEvent, requireRole } from "@/server/events/access";
+import { settleAfterResponse } from "@/server/events/cancellation";
+import { enqueue } from "@/server/jobs/queue";
 import { limits, rateLimit } from "@/server/rate-limit";
 import { line, parse } from "@/server/validate";
 
@@ -210,14 +212,21 @@ export async function publishEvent(token: string, id: number): Promise<Dashboard
   });
 }
 
+/**
+ * Stops sales at once. The job that voids tickets, refunds and emails buyers
+ * commits with the cancellation, so a crash right after cannot lose it.
+ */
 export async function cancelEvent(token: string, id: number): Promise<DashboardEvent> {
   const { session, event: seen } = await requireRole(token, id, "owner");
 
-  return transaction(async (tx) => {
+  const result = await transaction(async (tx) => {
     const { event, role } = await lockEvent(tx, session.user.id, seen.id, "owner");
     if (event.status === "cancelled") throw new AppError(403, "This event is already cancelled.");
     const cancelled = await tx.row<EventRow>(sql`
       UPDATE ${T.events} SET status = 'cancelled', cancelled_at = now(), updated_at = now() WHERE id = ${event.id} RETURNING *`);
+    await enqueue(tx, "event.cancelled", { event_id: event.id }, `event.cancelled:${event.id}`);
     return asEvent(cancelled!, role, await ticketTypesOf(tx, event.id));
   });
+  settleAfterResponse(result.id);
+  return result;
 }

@@ -2,7 +2,7 @@ import "server-only";
 import { expireReservations } from "@/server/checkout/release";
 import { db, T } from "@/server/db/client";
 import { sql } from "@/server/db/sql";
-import { buryCrashedJobs, runDueJobs } from "@/server/jobs/queue";
+import { buryCrashedJobs, runDueJobsTogether } from "@/server/jobs/queue";
 import { flagFailedRefunds, reconcileRefunds, requeueStuckRefunds } from "@/server/payments/refunds";
 import { reconcilePayments } from "@/server/payments/verify";
 
@@ -44,7 +44,7 @@ export async function tick(): Promise<Record<string, unknown>> {
     });
   }
   await step("dead", buryCrashedJobs);
-  await step("jobs", () => runDueJobs({ budgetMs: 30_000 }));
+  await step("jobs", () => runDueJobsTogether({ budgetMs: 90_000 }));
   if (await due("prune", 86_000)) await step("pruned", prune);
   return report;
 }

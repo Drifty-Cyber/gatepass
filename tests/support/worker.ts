@@ -20,6 +20,7 @@ export type Task =
   | { do: "confirm"; paymentId: number }
   | { do: "pay"; orderId: string }
   | { do: "churn"; eventId: number; typeIds: number[]; email: string; rounds: number }
+  | { do: "cancelEvent"; token: string; eventId: number; afterMs: number }
   | { do: "jobs" }
   | { do: "scan"; deviceId: number; payload: string }
   | { do: "sync"; deviceId: number; payload: string; clientScanId: string };
@@ -69,6 +70,13 @@ async function prepare(task: Task): Promise<() => Promise<string>> {
           await releaseReservation(order.id, "cancelled");
         }
         return "done";
+      };
+    }
+    case "cancelEvent": {
+      const { cancelEvent } = await import("@/server/events/events");
+      return async () => {
+        await new Promise((resolve) => setTimeout(resolve, task.afterMs));
+        return (await cancelEvent(task.token, task.eventId)).status;
       };
     }
     case "jobs":

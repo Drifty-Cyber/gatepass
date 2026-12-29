@@ -4,17 +4,20 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { RefusalNotice } from "@/components/error-notice";
 import { formatEventDate, formatPrice } from "@/lib/format";
+import type { EventStats } from "@/lib/types";
 import { readSession } from "@/lib/session";
 import { attempt } from "@/server/errors";
 import { getEvent } from "@/server/events/events";
 import { eventOrders, eventStats, scanConflicts } from "@/server/events/insights";
 import { listInvitations, listStaff } from "@/server/events/staff";
-import { addTicketType, cancelEvent, deleteTicketType, inviteStaff, publishEvent, removeStaff, revokeInvitation } from "./actions";
+import { addTicketType, cancelEvent, deleteTicketType, inviteStaff, publishEvent, removeStaff, retryRefunds, revokeInvitation } from "./actions";
 import { ActionButton, AddTicketTypeForm, InviteForm } from "./forms";
 import { realtimeConfig } from "@/server/live/broadcast";
 import { LiveStats } from "./live-stats";
 
 export const instant = false;
+/** Cancelling refunds buyers after the response: see settleAfterResponse. */
+export const maxDuration = 180;
 
 export const metadata: Metadata = {
   title: "Event | Gatepass",
@@ -79,7 +82,7 @@ export default async function EventDashboardPage({ params, searchParams }: PageP
                 action={cancelEvent.bind(null, id)}
                 label="Cancel event"
                 tone="danger"
-                confirm="Cancel this event? Ticket sales stop and buyers who pay late are refunded. This cannot be undone."
+                confirm={cancelWarning(totals, currency)}
               />
             )}
           </div>
@@ -96,6 +99,24 @@ export default async function EventDashboardPage({ params, searchParams }: PageP
             <MiniStat label="Double entries" value={String(totals.scan_conflicts)} warn={totals.scan_conflicts > 0} />
           </section>
         </>
+      )}
+
+      {totals && (event.status === "cancelled" || totals.refunds_failed > 0) && (
+        <Section title="Refunds">
+          <p className="text-sm">
+            {totals.refunds - totals.refunds_waiting} refunded, {totals.refunds_waiting + (event.status === "cancelled" ? totals.orders_paid : 0)} on the way, {totals.refunds_failed} failed.
+          </p>
+          {totals.refunds_failed > 0 && (
+            <p className="text-sm text-red-700 dark:text-red-300">
+              Paystack could not send some refunds. This usually means your Paystack balance is too low: refunds are paid from it. Top it up, then try again.
+            </p>
+          )}
+          {isOwner && (totals.refunds_failed > 0 || (event.status === "cancelled" && totals.orders_paid > 0)) && (
+            <div>
+              <ActionButton action={retryRefunds.bind(null, id)} label="Try refunds again" />
+            </div>
+          )}
+        </Section>
       )}
 
       <Section title="Ticket types">
@@ -268,4 +289,14 @@ function Time({ iso, tz }: { iso: string; tz: string }) {
       {new Intl.DateTimeFormat("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(new Date(iso))}
     </span>
   );
+}
+
+function cancelWarning(totals: EventStats["totals"] | null, currency: string): string {
+  const refund =
+    totals === null
+      ? "Everyone who paid is refunded in full."
+      : totals.revenue_kobo > 0
+        ? `${formatPrice(totals.revenue_kobo, currency)} is refunded to buyers from your Paystack balance.`
+        : "";
+  return ["Cancel this event?", "Ticket sales stop, all tickets stop working and everyone with a ticket is emailed.", refund, "This cannot be undone."].filter(Boolean).join(" ");
 }

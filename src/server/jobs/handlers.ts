@@ -1,12 +1,14 @@
 import "server-only";
+import { formatPrice } from "@/lib/format";
 import { ORDER_TOKEN_CONTEXT } from "@/server/checkout/reserve";
 import { config } from "@/server/config";
 import { decrypt } from "@/server/crypto";
 import { db, T } from "@/server/db/client";
 import { sql } from "@/server/db/sql";
+import { settleCancelledEvent } from "@/server/events/cancellation";
 import type { JobType } from "@/server/jobs/queue";
 import { sendMail } from "@/server/mail/send";
-import { codeMail, invitationMail, ticketsMail } from "@/server/mail/templates";
+import { cancelledMail, codeMail, invitationMail, ticketsMail } from "@/server/mail/templates";
 import { submitRefund } from "@/server/payments/refunds";
 import { processPaystackWebhook } from "@/server/payments/webhook";
 
@@ -56,7 +58,7 @@ export const handlers: Record<JobType, (payload: Payload) => Promise<void>> = {
       title: string; venue_name: string; starts_at: Date; timezone: string;
     }>(sql`
       SELECT o.id, o.reference, o.buyer_name, o.buyer_email, o.access_token, e.title, e.venue_name, e.starts_at, e.timezone
-      FROM ${T.orders} o JOIN ${T.events} e ON e.id = o.event_id WHERE o.id = ${payload.order_id} AND o.status = 'paid'`);
+      FROM ${T.orders} o JOIN ${T.events} e ON e.id = o.event_id WHERE o.id = ${payload.order_id} AND o.status = 'paid' AND e.status <> 'cancelled'`);
     if (!order) return;
     const counts = await db.rows<{ name: string; count: number }>(sql`
       SELECT t.name, count(*) AS count FROM ${T.tickets} k JOIN ${T.ticket_types} t ON t.id = k.ticket_type_id
@@ -74,6 +76,36 @@ export const handlers: Record<JobType, (payload: Payload) => Promise<void>> = {
         claimUrl: `${config.appUrl()}/orders/${order.id}/claim#t=${decrypt(order.access_token, ORDER_TOKEN_CONTEXT)}`,
       }),
     );
+  },
+
+  /** { order_id } */
+  async "mail.event_cancelled"(payload) {
+    const order = await db.row<{
+      id: string; reference: string; buyer_name: string; buyer_email: string; access_token: string; currency: string;
+      title: string; starts_at: Date; timezone: string; refund_kobo: number | null;
+    }>(sql`
+      SELECT o.id, o.reference, o.buyer_name, o.buyer_email, o.access_token, o.currency, e.title, e.starts_at, e.timezone, r.amount_kobo AS refund_kobo
+      FROM ${T.orders} o JOIN ${T.events} e ON e.id = o.event_id
+      LEFT JOIN ${T.payments} p ON p.order_id = o.id LEFT JOIN ${T.refunds} r ON r.payment_id = p.id
+      WHERE o.id = ${payload.order_id} AND e.status = 'cancelled'`);
+    if (!order) return;
+    await sendMail(
+      cancelledMail({
+        to: order.buyer_email,
+        buyerName: order.buyer_name,
+        reference: order.reference,
+        eventTitle: order.title,
+        startsAt: order.starts_at,
+        timezone: order.timezone,
+        refund: order.refund_kobo === null ? null : formatPrice(order.refund_kobo, order.currency),
+        claimUrl: `${config.appUrl()}/orders/${order.id}/claim#t=${decrypt(order.access_token, ORDER_TOKEN_CONTEXT)}`,
+      }),
+    );
+  },
+
+  /** { event_id } */
+  async "event.cancelled"(payload) {
+    await settleCancelledEvent(Number(payload.event_id));
   },
 
   /** { webhook_event_id } */

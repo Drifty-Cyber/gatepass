@@ -5,6 +5,8 @@ import { releaseReservation } from "@/server/checkout/release";
 import { db, T } from "@/server/db/client";
 import type { EventRow, OrderRow, ScannerDeviceRow, TicketTypeRow } from "@/server/db/rows";
 import { sql } from "@/server/db/sql";
+import { issueToken } from "@/server/auth/sessions";
+import { settleCancelledEvent } from "@/server/events/cancellation";
 import { enqueue } from "@/server/jobs/queue";
 import { countRows, fresh, hours, makeDevice, makeEvent, makeOrder, makeTickets, makeType } from "./support/factories";
 import { lapse } from "./support/paystack";
@@ -168,6 +170,29 @@ describe.sequential("races between separate processes", { timeout: 60_000 }, () 
     expect(await stock(type)).toMatchObject({ sold: 10, reserved: 0 });
     expect(await countRows("tickets")).toBe(10);
     for (const { order } of orders) expect(await status(order.id)).toBe("paid");
+  });
+
+  it("refunds every buyer when payments land while the event is being cancelled", async () => {
+    for (const afterMs of [0, 15, 40]) {
+      const event = await makeEvent();
+      const type = await makeType(event, { capacity: 100 });
+      const token = (await issueToken(db, { userId: event.organiser_id, name: "web", ability: "*", expiresAt: hours(1) })).token;
+      const payments: number[] = [];
+      for (let n = 0; n < 30; n++) payments.push(await addPayment(await makeOrder(event, { [type.id]: 1 })));
+
+      const outcomes = tally(
+        await race([[{ do: "cancelEvent", token, eventId: event.id, afterMs }], ...times(6, (p) => payments.slice(p * 5, p * 5 + 5).map((paymentId): Task => ({ do: "confirm", paymentId })))]),
+      );
+      expect(outcomes.cancelled).toBe(1);
+      expect((outcomes.issued ?? 0) + (outcomes.refund_started ?? 0)).toBe(30);
+
+      expect(await settleCancelledEvent(event.id)).toBe(outcomes.issued ?? 0);
+      const after = await db.row(sql`
+        SELECT count(*) FILTER (WHERE o.status = 'refund_pending') AS refunding, count(DISTINCT r.payment_id) AS refunds,
+          (SELECT count(*) FROM ${T.tickets} WHERE event_id = ${event.id} AND status = 'valid') AS usable
+        FROM ${T.orders} o JOIN ${T.payments} p ON p.order_id = o.id LEFT JOIN ${T.refunds} r ON r.payment_id = p.id WHERE o.event_id = ${event.id}`);
+      expect(after).toEqual({ refunding: 30, refunds: 30, usable: 0 });
+    }
   });
 
   it("makes one order when 10 processes send the same Idempotency-Key", async () => {
